@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, symlinkSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const TOOL_VERSION = "1.12.0";
 const COPY_FILES = ["package.json", "tsconfig.json", "next.config.ts", "postcss.config.mjs"];
@@ -68,6 +69,7 @@ export function isolatedEnv(source, authOrigin, mode = "development") {
   const allowed = new Set(["PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "TEMP", "TMP", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "PATHEXT", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE"]);
   return { ...Object.fromEntries(Object.entries(source).filter(([key]) => allowed.has(key.toUpperCase()))),
     NODE_ENV: mode, NEXT_TELEMETRY_DISABLED: "1", CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS: "1",
+    NEXT_FONT_GOOGLE_MOCKED_RESPONSES: fileURLToPath(new URL("./local-fonts.cjs", import.meta.url)),
     NEXT_PUBLIC_SUPABASE_URL: url.origin, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_dashboard_browser_fixture" };
 }
 /** Scan only the isolated build's public assets, never original env or credentials. */

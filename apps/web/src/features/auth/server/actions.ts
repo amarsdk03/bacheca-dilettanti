@@ -1,5 +1,6 @@
 "use server";
 
+import {isSuspendedProfile, suspensionMessage} from "@/features/category-availability";
 import "server-only";
 
 import {revalidatePath} from "next/cache";
@@ -17,6 +18,7 @@ import {
 	validateNewPassword,
 	validateRegistration,
 } from "@/features/auth/validation";
+import {PRIMARY_REGISTRATION_PAYLOAD_VERSION} from "@/features/registrati/registration-payload";
 import {parseRegistrationPayload, RegistrationPayloadError,} from "@/features/registrati/server/registration";
 import {getRegistrationEmailIdentity} from "@/features/registrati/server/email-identity";
 import {createAdminClient} from "@/lib/supabase/admin";
@@ -100,6 +102,10 @@ export async function signUpWithPassword(
 	let payload;
 	try {
 		payload = parseRegistrationPayload(formData.get("registrationPayload"));
+		if (payload.version !== PRIMARY_REGISTRATION_PAYLOAD_VERSION) {
+			return {status: "error", step: 2, message: "Aggiorna la pagina per continuare la registrazione."};
+		}
+		if (payload.selectedProfileTypes.some(isSuspendedProfile)) return {status: "error", step: 2, message: suspensionMessage};
 	} catch (error) {
 		if (error instanceof RegistrationPayloadError) {
 			return {
@@ -194,7 +200,7 @@ export async function signUpWithPassword(
 	let prepareError: {code?: string; message?: string} | null = null;
 	try {
 		const result = await admin.rpc(
-			"prepare_registration",
+			"prepare_registration_v2",
 			{p_email: email, p_payload: payload as unknown as Json},
 		);
 		intentToken = result.data;

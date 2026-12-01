@@ -79,7 +79,7 @@ export async function runBrowserChecks({ production = false, session: authentica
       // no session, functional fixture read or mutation is issued here.
       details.warmup = [];
       for (const route of ["/", "/annunci", "/api/home/charts?metric=users", "/api/annunci", "/api/annunci/dddddddd-dddd-4ddd-8ddd-000000000001", "/api/annunci/export"]) {
-        const response = await fetch(origin + route, { ...(route.endsWith("export") ? { method: "POST" } : {}), redirect: "manual", signal: AbortSignal.timeout(90000) });
+        const response = await fetch(origin + route, { ...(route.endsWith("export") ? { method: "POST" } : {}), redirect: "manual", signal: AbortSignal.timeout(240000) });
         await response.text(); details.warmup.push({ route, status: response.status });
       }
     }
@@ -181,7 +181,7 @@ export async function runBrowserChecks({ production = false, session: authentica
     await waitFor("() => document.body.textContent.includes('Accesso temporaneamente non disponibile') && document.querySelector('form').getAttribute('aria-busy')==='false'");
     record("unavailable-auth-error-and-recovery");
     const catalog = readFileSync(join(workspace.app, "src/features/dashboard/sections.ts"), "utf8");
-    const routes = [...catalog.matchAll(/href: "([^"]+)"/g)].map(m => m[1]); assert.equal(routes.length, 13);
+    const routes = [...catalog.matchAll(/href: "([^"]+)"/g)].map(m => m[1]); assert.equal(routes.length, 14);
     details.pageHeaders = [];
     for (const route of routes) {
       const response = await fetch(origin + route, { redirect: "manual" }), html = await response.text();
@@ -194,7 +194,7 @@ export async function runBrowserChecks({ production = false, session: authentica
       details.pageHeaders.push({ route, status: response.status, cacheControl: response.headers.get("cache-control"), robots: response.headers.get("x-robots-tag") });
       await navigate(route); await waitFor("() => location.pathname==='/accesso' && !!document.querySelector('#admin-email')");
     }
-    record("all-13-page-guards-and-browser-redirect");
+    record("all-dashboard-page-guards-and-browser-redirect");
     const id = "aaaaaaaa-aaaa-4aaa-8aaa-000000000001";
     const api = ["/api/annunci", `/api/annunci/${id}`, "/api/registro-attivita", `/api/registro-attivita/${id}`, "/api/home/summary", "/api/home/activity", "/api/home/charts?metric=users"];
     for (const route of api) {

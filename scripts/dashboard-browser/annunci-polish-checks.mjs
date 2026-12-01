@@ -33,13 +33,20 @@ export async function checkAnnunciPolish({cli, pageId, evaluate, uid, waitFor, k
     assert.equal(await evaluate("() => document.activeElement.id"), `annunci-menu-${id}`);
     await activate(menu); await click('menuitem "Esporta su WhatsApp"');
     await waitFor("() => !!document.querySelector('[data-slot=dialog-content] textarea')");
+    const draft = await evaluate("() => document.querySelector('[data-slot=dialog-content] textarea').value");
+    assert.match(draft, /Bozza locale/);
+    assert.doesNotMatch(draft, /legacy@example\.test/);
     const modal = await evaluate("() => {const d=document.querySelector('[data-slot=dialog-content]');return {theme:d.closest('[data-admin-scope]').dataset.adminTheme,font:getComputedStyle(d).fontFamily,bg:getComputedStyle(d).backgroundColor};}");
-    assert.equal(modal.theme, theme); assert.match(modal.font, /Inter/i); await screenshot(`annunci-whatsapp-${theme}`);
+    assert.equal(modal.theme, theme);
+    assert.equal(modal.font, await evaluate("() => getComputedStyle(document.querySelector('[data-admin-scope=dashboard]')).fontFamily"));
+    await screenshot(`annunci-whatsapp-${theme}`);
     await key("Escape"); await waitFor("() => !document.querySelector('[data-slot=dialog-content]')");
   }
   record("legends-preview-focus-and-whatsapp-themes");
   await cli(["emulate", pageId, "--viewport", "390x844x1"]);
   await waitFor("() => innerWidth===390");
+  await waitFor("() => [...document.querySelectorAll('[role=dialog] button')].some(b=>b.textContent.trim()==='Ho capito')");
+  await click('button "Ho capito"');
   assert.equal(await evaluate("() => document.documentElement.scrollWidth>innerWidth"), false);
   assert(await evaluate("() => !!document.querySelector('.home-clock')")); await screenshot("annunci-mobile");
   await activate('button[aria-label="Legenda distribuzione"]');

@@ -64,6 +64,118 @@ test("current qualifications ignore obsolete free text and unknown properties", 
 });
 const {availabilityLabel} = load("apps/web/src/features/profilo/public-profile-display.ts");
 const {groupPublicProfileLocations, publicProfileLocationLabel} = load("apps/web/src/features/profilo/public-profile-locations.ts");
+
+test("sponsor uploads verify the actual image format and the complete file size", async () => {
+	const {verifyTeamSponsorImages} = load("apps/web/src/features/profilo/server/team-sponsors.ts");
+	const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+	const png = await sharp({create: {width: 2, height: 2, channels: 3, background: "white"}}).png().toBuffer();
+	const sponsors = {items: [{imageId: id}]};
+	let file = new Blob([png], {type: "image/png"}), downloadError = null;
+	const admin = {
+		rpc: async (name, args) => {
+			assert.equal(name, "team_sponsor_uploads_v1");
+			assert.deepEqual(args, {p_auth_id: "caller", p_ids: [id]});
+			return {data: [{id, mime: "image/png"}], error: null};
+		},
+		storage: {from: name => {
+			assert.equal(name, "immagini_sponsor");
+			return {download: async path => {
+				assert.equal(path, id);
+				return {data: file, error: downloadError};
+			}};
+		}},
+	};
+	assert.deepEqual(await verifyTeamSponsorImages(admin, "caller", sponsors), [id]);
+	for (const invalid of [new Blob([png.subarray(0, 8)]), new Blob(["RIFF0000WEBP"]), new Blob([png, new Uint8Array(5 * 1024 * 1024)])]) {
+		file = invalid;
+		await assert.rejects(() => verifyTeamSponsorImages(admin, "caller", sponsors), /INVALID_TEAM_SPONSOR_IMAGE/);
+	}
+	downloadError = {message: "Object not found"};
+	await assert.rejects(() => verifyTeamSponsorImages(admin, "caller", sponsors), /INVALID_TEAM_SPONSOR_IMAGE/);
+});
+
+test("sponsor media does not serve an orphaned or detached image and uses the verified MIME", async () => {
+	const profile = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+	const image = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+	let available = true, downloads = 0;
+	const {GET} = sourceLoader({
+		"@/features/auth/server/queries": {getAuthenticatedViewer: async () => null},
+		"@/lib/supabase/admin": {createAdminClient: () => ({
+			rpc: async (name, args) => {
+				assert.equal(name, "get_team_sponsors_v1");
+				assert.deepEqual(args, {p_profile: profile, p_viewer: null});
+				return {data: {teamId: "1", revision: null, items: available ? [
+					{id: profile, name: "Sponsor", link: null, imageId: image, mime: "image/png"},
+				] : []}};
+			},
+			storage: {from: () => ({download: async id => {assert.equal(id, image); downloads++; return {data: new Blob(["fixture"])};}})},
+		})},
+	})("apps/web/src/app/api/profili/sponsor/route.ts");
+	const request = new Request("http://localhost/api/profili/sponsor?id=" + profile + "&image=" + image);
+	const response = await GET(request);
+	assert.equal(response.status, 200);
+	assert.equal(response.headers.get("content-type"), "image/png");
+	assert.match(response.headers.get("cache-control"), /no-store/);
+	assert.equal(await response.text(), "fixture");
+	available = false;
+	assert.equal((await GET(request)).status, 404);
+	assert.equal(downloads, 1);
+});
+
+test("only verified sessions get an upload token and storage failures remain retryable", async () => {
+	let account = null;
+	let uploadAllowed = true;
+	let removeFails = true;
+	const calls = [];
+	const stale = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+	const {prepareTeamSponsorUpload} = sourceLoader({
+		"@/features/auth/server/queries": {getAuthenticatedViewer: async () => account},
+		"@/lib/supabase/admin": {createAdminClient: () => ({
+			rpc: async (name, args) => {
+				calls.push([name, args]);
+				return {data: name === "cleanup_team_sponsor_images_v1" ? [{image_id: stale}] : null, error: null};
+			},
+			storage: {from: () => ({
+				remove: async () => ({error: removeFails ? {message: "temporary"} : null}),
+				createSignedUploadUrl: async (id, options) => {
+					calls.push(["signed-url", {id, options}]);
+					return uploadAllowed ? {data: {token: "local-token"}, error: null} : {data: null, error: {message: "temporary"}};
+				},
+			})},
+		})},
+	})("apps/web/src/features/profilo/server/team-sponsor-actions.ts");
+	assert.equal(await prepareTeamSponsorUpload("image/png"), null);
+	assert.deepEqual(calls, []);
+	account = {authUserId: "auth", utenteId: "owner", registeredAt: "2026-01-01"};
+	assert.equal(await prepareTeamSponsorUpload("image/gif"), null);
+	assert.deepEqual(calls, []);
+	uploadAllowed = false;
+	assert.equal(await prepareTeamSponsorUpload("image/png"), null);
+	assert.deepEqual(calls.map(([name]) => name), ["cleanup_team_sponsor_images_v1", "signed-url"]);
+	uploadAllowed = true;
+	removeFails = false;
+	calls.length = 0;
+	const reservation = await prepareTeamSponsorUpload("image/png");
+	assert.equal(reservation.token, "local-token");
+	assert.deepEqual(calls, [
+		["cleanup_team_sponsor_images_v1", {p_removed: null}],
+		["cleanup_team_sponsor_images_v1", {p_removed: [stale]}],
+		["signed-url", {id: reservation.id, options: {upsert: false}}],
+		["reserve_team_sponsor_image_v1", {p_auth_id: "auth", p_mime: "image/png", p_id: reservation.id}],
+	]);
+});
+
+test("the team ecosystem shows attached sponsors in order and uses links only when provided", () => {
+	const Ecosystem = load("apps/web/src/features/dettagli-profilo/components/ProfileEcosystemCard.tsx").default;
+	const html = renderToStaticMarkup(React.createElement(Ecosystem, {name: "squadra", sponsors: [
+		{id: "a", name: "Prima azienda", imageUrl: "/api/profili/sponsor?id=a", link: "https://example.test/"},
+		{id: "b", name: "Seconda azienda", imageUrl: "/api/profili/sponsor?id=b", link: null},
+	]}));
+	assert.match(html, /Ecosistema squadra[\s\S]*Prima azienda[\s\S]*Seconda azienda/);
+	assert.match(html, /href="https:\/\/example\.test\/"/);
+	assert.match(html, /src="\/api\/profili\/sponsor\?id=b"/);
+	assert.doesNotMatch(html, /placeholder|Powered by/);
+});
 const {parseProfileDetailParams} = load("apps/web/src/features/dettagli-profilo/profile-detail-model.ts");
 const {profileImageMapKey, profileImageRowsToMap, resolvedProfileImageUrl} = load("apps/web/src/features/profilo/profile-image.ts");
 const {getPlayerRolePitchMarkers} = load("apps/web/src/features/dettagli-profilo/components/player/PlayerRolePitch.tsx");
@@ -377,7 +489,7 @@ test("player form disables current category when availability is Svincolato", ()
 	assert.match(html, /Nazionalità/);
 });
 
-test("player anonymity remains editable between the name and birth fields", () => {
+test("player anonymity remains editable with the surname after the required profile fields", () => {
 	const Form = load("apps/web/src/features/profilo/ProfileDetailsForm.tsx").default;
 	const {createProfileDrafts, createProfileLocations} = load("apps/web/src/features/profilo/profile-model.ts");
 	const {createProfileSocialLinks} = load("apps/web/src/features/profilo/profile-social-links.ts");
@@ -388,8 +500,8 @@ test("player anonymity remains editable between the name and birth fields", () =
 		assert.match(html, /Mantieni anonimo il mio nominativo/);
 		assert.match(html, new RegExp(`role="checkbox"[^>]*aria-checked="${anonymous}"`));
 		const control = html.indexOf('id="registration-profile-giocatore-nominativo-anonimo"');
-		assert.ok(control > html.indexOf('id="registration-profile-giocatore-cognome"'));
-		assert.ok(control < html.indexOf("Data di nascita"));
+		const surname = html.indexOf('id="registration-profile-giocatore-cognome"');
+		assert.ok(html.indexOf("In che zona vivi?") < surname && surname < control);
 	}
 });
 
@@ -871,7 +983,10 @@ test("all seven non-player profiles show configured badges, facts, central secti
 		assert.match(center, /Descrizione dimostrativa/);
 		const sidebar = overview.match(/<aside[^>]*>([\s\S]*?)<\/aside>/)?.[1];
 		assert.ok(sidebar);
-		assert.match(sidebar, /Ecosistema[\s\S]*Powered by[\s\S]*placeholder[\s\S]*UUID/);
+		if (type === "squadra") {
+			assert.doesNotMatch(sidebar, /Ecosistema|Powered by|placeholder/);
+			assert.match(sidebar, /UUID/);
+		} else assert.match(sidebar, /Ecosistema[\s\S]*Powered by[\s\S]*placeholder[\s\S]*UUID/);
 		assert.doesNotMatch(sidebar, /instagram.com\/profilo/);
 		assert.doesNotMatch(overview, /private@example.test|123456789|Altre informazioni/);
 		assert.ok(overview.indexOf('class="order-3 flex min-w-0 flex-col gap-5 lg:hidden"') > overview.indexOf("</section>"));
@@ -880,7 +995,7 @@ test("all seven non-player profiles show configured badges, facts, central secti
 			assert.ok(sidebar.indexOf("Sede azienda / professionista") < sidebar.indexOf("Ecosistema"));
 			assert.match(overview, /lg:flex order-1 flex lg:order-2/);
 		} else assert.match(overview, /lg:flex order-2 hidden/);
-		assert.equal((overview.match(/Powered by/g) ?? []).length, 2, type);
+		assert.equal((overview.match(/Powered by/g) ?? []).length, type === "squadra" ? 0 : 2, type);
 	}
 });
 
@@ -924,6 +1039,37 @@ test("public directory forwards anonymity flags while concealing real profile na
 		assert.ok(profiles.every(profile => profile.anonymousName === anonymousName));
 		if (anonymousName) assert.doesNotMatch(JSON.stringify(profiles), /Private Name|Private Surname|Private Team/);
 		else assert.match(JSON.stringify(profiles), /Private Name/);
+	}
+});
+
+test("shared profile forms show the required location before optional fields", () => {
+	const Form = load("apps/web/src/features/profilo/ProfileDetailsForm.tsx").default;
+	const {createProfileDrafts, createProfileLocations} = load("apps/web/src/features/profilo/profile-model.ts");
+	const {createProfileSocialLinks} = load("apps/web/src/features/profilo/profile-social-links.ts");
+	const cases = [
+		["giocatore", "In che zona vivi?", "cognome"],
+		["squadra", "Dove ha sede la squadra?", "presentazione"],
+		["staff-sportivo", "In che zona vivi?", "cognome"],
+		["arbitro", "In che zona vivi?", "cognome"],
+		["servizi-consulenze", "Aree di interesse per la tua attività", "specializzazioni"],
+		["creators", "Di che zona/e ti occupi", "tipologia-contenuti"],
+		["torneo-evento", "Zona di svolgimento manifestazione", "presentazione"],
+		["campi-impianti-sportivi", "Sede dell’impianto/struttura", "info-aggiuntive"],
+	];
+	for (const [type, location, optionalId] of cases) {
+		const props = {
+			type, drafts: createProfileDrafts(), locations: createProfileLocations(), professionalRegions: ["Lazio"],
+			onChange() {}, onLocationsChange() {},
+		};
+		const html = renderToStaticMarkup(React.createElement(Form, {...props, socialLinks: createProfileSocialLinks()[type], onSocialLinksChange() {}}));
+		const start = html.indexOf(location);
+		const optional = html.indexOf(`id="registration-profile-${type}-${optionalId}"`);
+		assert.ok(start >= 0 && start < optional, type);
+		if (["giocatore", "squadra", "staff-sportivo", "arbitro"].includes(type)) {
+			const registration = renderToStaticMarkup(React.createElement(Form, {...props, mode: "registration"}));
+			assert.ok(registration.includes(location), type);
+			assert.ok(!registration.includes(`id="registration-profile-${type}-${optionalId}"`), type);
+		}
 	}
 });
 
@@ -1000,7 +1146,8 @@ test("profile forms group foreign and Italian regions only for residence and tea
 		}));
 		if (eligible) {
 			assert.match(html, /data-test-slot="SelectGroup"><div data-test-slot="SelectLabel">Estero<\/div><span data-test-value="Estero">Estero<\/span><\/div><div data-test-slot="SelectGroup"><div data-test-slot="SelectLabel">Italia<\/div>/, type);
-			const values = [...html.slice(html.indexOf('data-test-value="Estero"')).matchAll(/data-test-value="([^"]+)"/g)].map(match => decodeURIComponent(match[1]));
+			const options = html.slice(html.indexOf('data-test-value="Estero"'), html.indexOf(`id="registration-profile-${type}-regions-citta"`));
+			const values = [...options.matchAll(/data-test-value="([^"]+)"/g)].map(match => decodeURIComponent(match[1]));
 			assert.deepEqual(values, ["Estero", ...REGIONI_ITALIANE.map(({nome}) => nome)], type);
 			assert.match(html, /value="Parigi"/, type);
 			assert.doesNotMatch(html.match(/<input[^>]*value="Parigi"[^>]*>/)[0], /\sdisabled(?:=|[\s>])/, type);
@@ -1040,11 +1187,12 @@ test("the detail page places one profile action group inside every non-player he
 	for (const [type] of nonPlayerCases) {
 		const html = renderToStaticMarkup(React.createElement(Page, {result: {status: "ok", profile: genericProfile(type)}}));
 		assert.match(html, /public-profile-page/);
-		assert.equal((html.match(/Powered by/g) ?? []).length, 2);
+		assert.equal((html.match(/Powered by/g) ?? []).length, type === "squadra" ? 0 : 2);
 		assert.doesNotMatch(html, /aria-label="Sponsor"/);
 		assert.match(html, /<header\b[\s\S]*data-presentation="profile"[\s\S]*Azioni profilo[\s\S]*<\/header>/);
 		assert.equal(html.split("Azioni profilo").length - 1, 1, type);
-		assert.match(html, /Powered by[\s\S]*placeholder\.png/);
+		if (type === "squadra") assert.doesNotMatch(html, /placeholder\.png/);
+		else assert.match(html, /Powered by[\s\S]*placeholder\.png/);
 	}
 	const error = renderToStaticMarkup(React.createElement(Page, {result: {status: "error"}}));
 	assert.match(error, /Profilo temporaneamente non disponibile/);

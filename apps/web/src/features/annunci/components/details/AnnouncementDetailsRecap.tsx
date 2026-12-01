@@ -8,7 +8,6 @@ export function announcementDetailPreview(announcement: AnnouncementDetail): Ann
 		id: announcement.id, announcementType: announcement.type, profileType: announcement.profileType,
 		title: announcement.title, typeLabel: announcement.typeLabel, author,
 		description: announcement.description, locations: announcement.locations,
-		// Public contacts remain exclusively in the authenticated sidebar.
 		contacts: [], facts: announcement.facts, fields: announcement.fields, playerRoles: announcement.playerRoles ?? null,
 		genericLink: announcement.announcementLink, imageUrl: announcement.shareImageUrl, imageLabel: null,
 		status: formatPreviewStatus(announcement.moderationStatus), statusInfo: null,

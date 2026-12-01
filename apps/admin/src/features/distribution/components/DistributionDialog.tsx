@@ -4,6 +4,7 @@ import {ArrowLeft, ArrowRight, Copy} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
 import {Field, FieldGroup, FieldLabel} from "@/components/ui/field";
+import {publicContactText} from "@bacheca/announcements/features/annunci/public-contact-text";
 import {Textarea} from "@/components/ui/textarea";
 import {Input} from "@/components/ui/input";
 import {
@@ -52,6 +53,17 @@ function MessageForm({data,channels,channelId,onChannel,changed,onSave,onClose,b
   const linkError=draft.manual?null:messageLinkError(draft.url,channel);
   const confirmed=draft.manual||!!draft.url.trim();
   const set=(patch:Partial<typeof draft>)=>{setSaved(false);setDraft(v=>({...v,...patch}));setError("");};
+  async function copyMessage() {
+    const text = publicContactText(draft.text);
+    if (text !== draft.text) set({text});
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyStatus("Messaggio copiato.");
+    } catch {
+      setCopyStatus("Seleziona il testo e usa Ctrl+C.");
+      requestAnimationFrame(() => { textarea.current?.focus(); textarea.current?.select(); });
+    }
+  }
   async function save(revoke=false){
     if(busy||readonly||!data.detail||!data.sourceHash||!channelId||!draft.text.trim()||linkError)return;
     if(stored?.confirmed&&!confirmed&&!repost&&!revoke){setConfirm("revoke");return;}
@@ -67,7 +79,7 @@ function MessageForm({data,channels,channelId,onChannel,changed,onSave,onClose,b
       {data.sourceHere&&!stored&&!repost&&<Alert variant="warning"><AlertDescription>Il messaggio originale proviene già da questo canale. <Button variant="outline" size="sm" onClick={()=>setConfirm("repost")}>Ricondividi</Button></AlertDescription></Alert>}
       {stored?.state==="stale"&&<Alert variant="warning"><AlertDescription>L’annuncio è cambiato. Controlla il messaggio prima di aggiornare la pubblicazione.</AlertDescription></Alert>}
       {data.generated?.temporary&&<p className="admin-note">Template provvisorio: controlla il testo prima di condividerlo.</p>}
-      <Field><div className="admin-workspace-toolbar"><FieldLabel htmlFor="distribution-message">Messaggio <span className="admin-required">*</span></FieldLabel><Button type="button" variant="outline" size="sm" disabled={!draft.text} onClick={async()=>{try{await navigator.clipboard.writeText(draft.text);setCopyStatus("Messaggio copiato.");}catch{setCopyStatus("Seleziona il testo e usa Ctrl+C.");textarea.current?.focus();textarea.current?.select();}}}><Copy data-icon="inline-start" aria-hidden="true"/>Copia messaggio</Button></div>
+      <Field><div className="admin-workspace-toolbar"><FieldLabel htmlFor="distribution-message">Messaggio <span className="admin-required">*</span></FieldLabel><Button type="button" variant="outline" size="sm" disabled={!draft.text} onClick={copyMessage}><Copy data-icon="inline-start" aria-hidden="true"/>Copia messaggio</Button></div>
         <Textarea ref={textarea} id="distribution-message" rows={12} maxLength={50000} value={draft.text} disabled={busy||readonly} onChange={e=>set({text:e.target.value})} aria-required="true" />{copyStatus&&<p role="status" className="admin-note">{copyStatus}</p>}
       </Field>
       {!readonly&&stored?.confirmed&&!repost&&<div className="admin-action-list"><Button variant="outline" size="sm" disabled={busy} onClick={()=>setConfirm("repost")}>Ricondividi</Button></div>}

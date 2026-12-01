@@ -1,3 +1,4 @@
+import {isSuspendedProfile} from "@/features/category-availability";
 import "server-only";
 import {stateForProfile} from "@bacheca/announcements/features/profilo/profile-state";
 
@@ -26,7 +27,7 @@ export async function loadOwnedSubprofileIdentities(client: SupabaseClient<Datab
 	if (error) throw error;
 	if (!owner) return [];
 	const images = await loadProfileImageUrlMap(client, [owner.uuid]);
-	const options = await Promise.all(PROFILE_OPTIONS.map(async ({value: type, label}) => {
+	const options = await Promise.all(PROFILE_OPTIONS.filter(option => !isSuspendedProfile(option.value)).map(async ({value: type, label}) => {
     if (stateForProfile(owner.profile_type_state, type).hidden) return null;
 		const definition = DEFINITIONS[type];
 		const {data, error} = await client.from(definition.table).select(definition.fields)

@@ -18,8 +18,6 @@ import {announcementPreviewNotice} from "@/features/annunci/announcement-visibil
 
 export default function AnnouncementDetailsLayout({
 	announcement,
-	authenticated,
-	returnTo,
 }: {
 	announcement: AnnouncementDetail;
 	authenticated: boolean;
@@ -35,7 +33,7 @@ export default function AnnouncementDetailsLayout({
 			{!announcement.isListed && <Alert>
 				<InfoIcon aria-hidden="true" />
 				<AlertTitle>{notice.title}</AlertTitle>
-				<AlertDescription>{notice.description} Non compare nelle ricerche o negli elenchi pubblici. Chiunque abbia il link può consultare questa anteprima. I contatti sono visibili solo agli utenti autenticati.</AlertDescription>
+				<AlertDescription>{notice.description} Non compare nelle ricerche o negli elenchi pubblici. Chiunque abbia il link può consultare questa anteprima.</AlertDescription>
 			</Alert>}
 			<AnnouncementDetailsHeader
 				announcement={announcement}
@@ -50,7 +48,7 @@ export default function AnnouncementDetailsLayout({
 						</div>
 						<aside aria-label="Profilo autore, contatti e sponsor" className="flex min-w-0 flex-col gap-5">
 							<AnnouncementAuthorCard announcement={announcement} />
-							<AnnouncementDetailsContacts contacts={announcement.contacts} unavailable={announcement.contactsUnavailable} authenticated={authenticated} returnTo={returnTo} />
+							{announcement.isListed && <AnnouncementDetailsContacts />}
 							<AnnouncementSponsorCard profileType={announcement.profileType} />
 							<DetailIdentifier id={announcement.id} entity="annuncio" />
 						</aside>
@@ -61,6 +59,6 @@ export default function AnnouncementDetailsLayout({
 		</div>
 	);
 	return announcement.isListed
-		? <ProfileInterestDialog target={{kind: "annuncio", id: announcement.id}} href={href}>{content}</ProfileInterestDialog>
+		? <ProfileInterestDialog title={announcement.title} target={{kind: "annuncio", id: announcement.id}} href={href}>{content}</ProfileInterestDialog>
 		: content;
 }

@@ -33,6 +33,20 @@ export function profileImageRowsToMap(rows: readonly ProfileImageRow[]) {
 	return images;
 }
 
+export function profileImageHref(profileId: string, scope: ProfileImageScope, version?: string) {
+	const revision = version ? `&v=${encodeURIComponent(version)}` : "";
+	return `/api/profili/immagine?id=${encodeURIComponent(profileId)}&type=${encodeURIComponent(scope)}${revision}`;
+}
+
+export function scopedProfileImageUrl(profileId: string, scope: ProfileImageScope, url: string | null) {
+	if (!url) return null;
+	if (url.includes("/storage/v1/object/public/immagini_profili/") || url.startsWith("/api/profili/immagine?")) {
+		const revision = url.startsWith("/api/profili/immagine?") ? new URLSearchParams(url.split("?")[1]).get("v") : null;
+		return profileImageHref(profileId, scope, revision ?? undefined);
+	}
+	return url;
+}
+
 export function resolvedProfileImageUrl(
 	images: ReadonlyMap<string, string>,
 	profileId: string,
@@ -40,5 +54,5 @@ export function resolvedProfileImageUrl(
 	mainImageUrl: string | null,
 ) {
 	const key = profileImageMapKey(profileId, type);
-	return images.has(key) ? images.get(key) || null : mainImageUrl;
+	return scopedProfileImageUrl(profileId, type, images.has(key) ? images.get(key) || null : mainImageUrl);
 }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import {BadgeCheck, ClipboardCheck, Flag, Megaphone, MessageCircleMore, Newspaper, UserPlus} from "lucide-react";
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from "@/components/ui/card";
 import {Badge} from "@/components/ui/badge";
+import {INTEREST_HISTORY_RECEIVED_PATH} from "@/features/interessi/history-model";
 import {
 	NOTIFICATION_LABELS,
 	type NotificationItem,
@@ -55,6 +56,7 @@ export default function NotificationCard({item, compact = false}: {item: Notific
 			<CardContent className="flex flex-col gap-2 wrap-anywhere">
 				<p className="leading-6"><NotificationText item={item} /></p>
 				{item.type === "interesse" && <p className="leading-6"><strong>Contatti forniti: </strong>{item.email || item.phone ? <>{item.email && <a className="notification-link" href={`mailto:${item.email}`}>{item.email}</a>}{item.email && item.phone && " · "}{item.phone && <a className="notification-link" href={`tel:${item.phone.replace(/[^+\d]/g, "")}`}>{item.phone}</a>}</> : "non più disponibili"}</p>}
+				{item.type === "interesse" && <Link className="notification-link self-start" href={INTEREST_HISTORY_RECEIVED_PATH}>Apri le manifestazioni ricevute</Link>}
 				{item.type === "stato_annuncio" && item.info && <p className="text-muted-foreground leading-6 whitespace-pre-line">{item.info}</p>}
 				{(item.type === "interesse" || item.type === "annuncio_seguito") && <p className="text-sm font-medium">Contattalo se sei interessato!</p>}
 			</CardContent>

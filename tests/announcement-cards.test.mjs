@@ -11,7 +11,7 @@ import ts from "typescript";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
 
-function sourceLoader() {
+function sourceLoader(stubs = {}) {
 	const cache = new Map();
 	function load(file) {
 		if (cache.has(file)) return cache.get(file).exports;
@@ -27,6 +27,8 @@ function sourceLoader() {
 			fileName: file,
 		});
 		const localRequire = (specifier) => {
+			if (Object.hasOwn(stubs, specifier)) return stubs[specifier];
+			if (specifier === "@/features/interessi/server/card-actions") return {};
 			if (!specifier.startsWith("@/") && !specifier.startsWith(".") && !specifier.startsWith("@bacheca/announcements/")) return require(specifier);
 			const base = specifier.startsWith("@bacheca/announcements/") ? path.join(root, "packages/announcements/src", specifier.slice("@bacheca/announcements/".length)) : specifier.startsWith("@/")
 				? path.join(root, "apps/web/src", specifier.slice(2))
@@ -134,12 +136,14 @@ test("the dispatcher shows compact metadata rows for every announcement type wit
 		assert.match(html, /Titolo annuncio dimostrativo/);
 		assert.doesNotMatch(html, /Descrizione dimostrativa/);
 		assert.match(html, /<time /);
-		assert.match(html, /Apri annuncio/);
+		assert.match(html, /aria-label="Apri Titolo annuncio dimostrativo in una nuova scheda"/);
+		assert.match(html, /target="_blank"/);
+		assert.match(html, /rel="noopener noreferrer"/);
 		assert.match(html, /data-icon="inline-start"/);
 		assert.doesNotMatch(html, /data-profile-icon=/);
 		assert.match(html, /<dl\b/);
 		assert.match(html, /Zona\/e di ricerca:/);
-		assert.match(html, />\.\.\.<\/p>/);
+		assert.doesNotMatch(html, />\.\.\.<\/p>|Gratuito|Autore dimostrativo/);
 	}
 });
 
@@ -228,27 +232,73 @@ test("only active priority cards receive the indigo treatment", () => {
 	assert.doesNotMatch(free, /lucide-pin/);
 });
 
-test("the detail overlay and author link remain separate interactive links", () => {
+test("the title and the new-tab action link to the same detail independently", () => {
 	const html = renderAnnouncement("annuncio_giocatore", FACTS);
 	const detailHref = "/dettagli-annuncio?id=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-	const profileHref = "/dettagli-profilo?id=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb&amp;type=giocatore";
-	const detailIndex = html.indexOf(`href="${detailHref}"`);
-	const profileIndex = html.indexOf(`href="${profileHref}"`);
-	const detailAnchorEnd = html.indexOf("</a>", detailIndex);
-
-	assert.ok(detailIndex >= 0);
-	assert.ok(profileIndex > detailAnchorEnd);
-	assert.equal((html.match(/<a\b/g) ?? []).length, 2);
+	const anchors = [...html.matchAll(/<a\b[^>]*>/g)].map(([anchor]) => anchor);
+	assert.equal(anchors.length, 2);
+	assert.ok(anchors.every(anchor => anchor.includes('href="' + detailHref + '"')));
+	assert.doesNotMatch(anchors[0], /target=|absolute/);
+	assert.match(anchors[1], /target="_blank"/);
 	assert.equal(/<a\b[^>]*>(?:(?!<\/a>).)*<a\b/s.test(html), false);
-	assert.match(html, /pointer-events-auto/);
 });
 
-test("an officially verified author has a blue check beside the name", () => {
+test("a verified author's badge and identity stay out of the card footer", () => {
 	const announcement = fixtureAnnouncement("annuncio_giocatore", FACTS);
 	announcement.author.officialVerified = true;
 	const html = renderToStaticMarkup(React.createElement(AnnouncementCard, {announcement}));
-	assert.match(html, /Apri il profilo di Autore dimostrativo, verificato ufficialmente/);
-	assert.match(html, /aria-label="Profilo verificato ufficialmente"/);
+	assert.doesNotMatch(html, /Autore dimostrativo|Profilo verificato ufficialmente/);
+});
+
+test("one click opens the shared dialog with fresh context and keeps the trigger for focus restoration", async () => {
+	const id = fixtureAnnouncement("annuncio_giocatore").id;
+	for (const [initial, context, label] of [
+		["interest", {status: "ready", profiles: []}, "Mi candido"],
+		["bacheca", {status: "bacheca"}, "Contatta"],
+		["interest", {status: "bacheca"}, "Mi candido"],
+	]) {
+		let slot = 0;
+		let calls = 0;
+		const cells = [];
+		const Dialog = () => null;
+		const CardActions = sourceLoader({
+			"next/dynamic": () => Dialog,
+			"@/components/ui/toast": {toast: {add() {}}},
+			"@/features/interessi/server/card-actions": {openAnnouncementCardInterest: async target => {
+				assert.equal(target, id);
+				calls++;
+				return context;
+			}},
+			react: {...React, useContext: () => ({[id]: initial}), useRef: value => {
+				const index = slot++;
+				return cells[index] ??= {current: value};
+			}, useState: value => {
+				const index = slot++;
+				if (!(index in cells)) cells[index] = value;
+				return [cells[index], next => {cells[index] = next;}];
+			}},
+		})("apps/web/src/features/annunci/components/cards/AnnouncementCardActions.tsx").default;
+		const render = () => {
+			slot = 0;
+			return React.Children.toArray(CardActions({id, title: "Titolo", href: "/dettagli-annuncio?id=" + id}).props.children);
+		};
+		const [trigger] = render();
+		assert.equal(React.Children.toArray(trigger.props.children).at(-1), label);
+		assert.equal(calls, 0);
+		trigger.props.onClick();
+		await new Promise(resolve => setImmediate(resolve));
+		const [updatedTrigger,, dialog] = render();
+		assert.equal(calls, 1);
+		if (initial === "interest" && context.status === "bacheca") {
+			assert.equal(dialog, undefined);
+			assert.equal(React.Children.toArray(updatedTrigger.props.children).at(-1), "Contatta");
+		} else {
+			assert.equal(dialog.type, Dialog);
+			assert.equal(dialog.props.initiallyOpen, true);
+			assert.equal(dialog.props.returnFocus, trigger.props.ref);
+			assert.deepEqual(dialog.props.context, context);
+		}
+	}
 });
 
 test("anonymous authors have no registration or official verification marks", () => {

@@ -67,6 +67,68 @@ function validPlayerPayload() {
 	return createRegistrationPayload(["giocatore"], "giocatore", drafts, locations, createProfileSocialLinks(), true, false);
 }
 
+test("v2 registration validates only the required data for each possible primary profile", () => {
+	const load = sourceLoader();
+	const {createProfileDrafts, createProfileLocations} = load("apps/web/src/features/profilo/profile-model.ts");
+	const {createPrimaryRegistrationPayload} = load("apps/web/src/features/registrati/registration-payload.ts");
+	const {parseRegistrationPayload} = load("apps/web/src/features/registrati/server/registration.ts");
+	const {TEAM_CATEGORY_OPTIONS} = load("apps/web/src/features/profilo/team-category-catalog.ts");
+	const selected = ["giocatore", "squadra", "staff-sportivo", "arbitro", "torneo-evento"];
+	const drafts = createProfileDrafts();
+	Object.assign(drafts.giocatore, validPlayerPayload().profiles[0].draft);
+	Object.assign(drafts.squadra, {
+		nome_societa: "Squadra Test", tipologie_sport: ["Calcio 11"], categoria_attuale: TEAM_CATEGORY_OPTIONS[0].value,
+	});
+	for (const type of ["staff-sportivo", "arbitro"]) {
+		Object.assign(drafts[type], {nome: "Ada", anno_nascita: "1990", mese_nascita: "Marzo", giorno_nascita: "15"});
+	}
+	drafts["staff-sportivo"].figure_professionali = ["Allenatore"];
+	Object.assign(drafts["torneo-evento"], {nome_organizzazione: "Torneo Test", tipologie_sport: ["Calcio 11"]});
+	const locations = createProfileLocations();
+	for (const type of selected) locations[type] = [{regione: "Lazio", citta: "Roma"}];
+
+	for (const type of selected) {
+		for (const selection of [[type], selected]) {
+			const payload = createPrimaryRegistrationPayload(selection, type, drafts, locations, true, false);
+			assert.equal(payload.version, 2);
+			assert.deepEqual(payload.selectedProfileTypes, selection);
+			assert.deepEqual(payload.profiles.map(({type: profileType}) => profileType), [type]);
+			assert.deepEqual(Object.keys(payload.profiles[0]).sort(), ["draft", "locations", "type"]);
+			const result = parseRegistrationPayload(JSON.stringify(payload));
+			assert.equal(result.primaryProfileType, type);
+			assert.deepEqual(result.profiles[0].locations, locations[type]);
+		}
+	}
+	const player = createPrimaryRegistrationPayload(selected, "giocatore", drafts, locations, true, false);
+	assert.equal(Object.hasOwn(player.profiles[0].draft, "nazionalita"), false);
+	assert.equal(Object.hasOwn(player.profiles[0].draft, "categoria_attuale"), false);
+	assert.deepEqual(player.profiles[0].draft.ruoli_sport, {principali: ["Difensore"], specifici: []});
+	player.profiles[0].draft.nazionalita = "optional input is ignored by the server";
+	assert.equal(parseRegistrationPayload(JSON.stringify(player)).profiles[0].draft.nazionalita, null);
+});
+
+test("v2 registration rejects invalid selections and incomplete primary data", () => {
+	const load = sourceLoader();
+	const {parseRegistrationPayload, RegistrationPayloadError} = load("apps/web/src/features/registrati/server/registration.ts");
+	const legacy = validPlayerPayload();
+	const {type, draft, locations} = legacy.profiles[0];
+	const payload = {...legacy, version: 2, selectedProfileTypes: [type, "squadra"], profiles: [{type, draft, locations}]};
+	const cases = [
+		[2, {...payload, selectedProfileTypes: []}],
+		[2, {...payload, selectedProfileTypes: [type, type]}],
+		[2, {...payload, selectedProfileTypes: [type, "campi-impianti-sportivi"]}],
+		[3, {...payload, profiles: [...payload.profiles, validRegistrationPayload().profiles[0]]}],
+		[3, {...payload, profiles: [{...payload.profiles[0], type: "squadra"}]}],
+		[3, {...payload, profiles: [{...payload.profiles[0], locations: []}]}],
+		[3, {...payload, profiles: [{...payload.profiles[0], draft: {...draft, anno_nascita: ""}}]}],
+		[3, {...payload, consents: {...payload.consents, legalAccepted: false}}],
+	];
+	for (const [step, invalid] of cases) {
+		assert.throws(() => parseRegistrationPayload(JSON.stringify(invalid)),
+			(error) => error instanceof RegistrationPayloadError && error.step === step);
+	}
+});
+
 test("foreign residence and team headquarters round-trip through registration and profile editing only for the four eligible profiles", () => {
 	const load = sourceLoader();
 	const {PROFILE_TYPES, createProfileDrafts, createProfileLocations} = load("apps/web/src/features/profilo/profile-model.ts");

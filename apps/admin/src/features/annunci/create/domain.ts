@@ -137,7 +137,7 @@ export function validateCreation(raw: CreationInput, existing?: AuthorProfile): 
     const profiles = {...c.profiles, ...(existing ? {[type]:existing.draft} : {})} as typeof c.profiles;
     const profileLocations = {...c.profileLocations,...(existing ? {[type]:existing.locations} : {})};
     for (const [key,message] of Object.entries(getProfileValidationErrors(type,profiles,profileLocations))) if (message) add("profile."+key,message);
-    for (const [key,message] of Object.entries(getAnnouncementValidationErrors(type,type === "squadra" ? TEAM_SUBTYPES[input.teamType] : null,c.details,c.locations,c.contacts,c.extras,c.title,input.authorMode === "registered"))) if (message) add("announcement."+key,message);
+    for (const [key,message] of Object.entries(getAnnouncementValidationErrors(type,type === "squadra" ? TEAM_SUBTYPES[input.teamType] : null,c.details,c.locations,c.contacts,c.extras,c.title))) if (message) add("announcement."+key,message);
     if (type === "servizi-consulenze" && existing?.allowedRegions && c.locations.some(row=>!existing.allowedRegions!.includes(row.regione))) add("announcement.locations","Una o più regioni non sono abilitate per questo profilo.");
     if (input.provenance) {
       const source=input.provenance, extraction=parseWhatsAppMessage(source.rawText,source.messageUrl,source.manualTarget,source.context);
@@ -172,7 +172,7 @@ export function validateCreation(raw: CreationInput, existing?: AuthorProfile): 
     add(`profile.${field}`, message);
   }
   const {drafts, subtype} = canonicalAnnouncement(input.profileType, input.teamType, input.announcement);
-  for (const [key, message] of Object.entries(getAnnouncementValidationErrors(input.profileType, subtype, drafts, payload.announcement.locations, payload.announcement.contacts, payload.announcement.extras, payload.announcement.title, input.authorMode === "registered"))) if (message) {
+  for (const [key, message] of Object.entries(getAnnouncementValidationErrors(input.profileType, subtype, drafts, payload.announcement.locations, payload.announcement.contacts, payload.announcement.extras, payload.announcement.title))) if (message) {
     const field = key === "locations" && input.profileType === "campi-impianti-sportivi" ? !textValue(input.announcement, "region") ? "region" : "city" : announcementErrorKeys[key] ?? key;
     add(`announcement.${field}`, message);
   }

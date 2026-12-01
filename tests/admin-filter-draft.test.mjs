@@ -8,9 +8,9 @@ test("directory controls preserve pending search until submit and restore commit
     react: {useState(initial) {state ??= initial; return [state, next => {state = next;}];}},
     "next/navigation": {useRouter: () => ({push(href) {navigations.push(href);}}), usePathname: () => url.pathname, useSearchParams: () => url.searchParams},
   }});
-  const {useFilterDraft} = load("apps/admin/src/features/dashboard/useFilterDraft.ts");
+  const {useFilterDraft: renderFilterDraft} = load("apps/admin/src/features/dashboard/useFilterDraft.ts");
   const {parsePeopleQuery, parsePeopleUrl, peopleHref} = load("apps/admin/src/features/people/contracts.ts");
-  const render = () => useFilterDraft(parsePeopleUrl("users", url.searchParams).query, q => parsePeopleQuery("users", q), q => peopleHref("users", q), () => refreshes++);
+  const render = () => renderFilterDraft(parsePeopleUrl("users", url.searchParams).query, q => parsePeopleQuery("users", q), q => peopleHref("users", q), () => refreshes++);
   render().search("new draft ");
   assert.equal(navigations.length, 0);
   render().filter({registration: "complete"});

@@ -1,3 +1,4 @@
+import {publicContactText} from "@bacheca/announcements/features/annunci/public-contact-text";
 import type {AnnouncementDetail} from "../contracts";
 import {categoryShortLabel} from "@bacheca/announcements/features/pubblica-annuncio/types/category-catalog";
 
@@ -5,7 +6,7 @@ import {categoryShortLabel} from "@bacheca/announcements/features/pubblica-annun
  * Missing values omit their row; never invent identities, dates or contacts.
  * `temporary` marks formats not yet supplied by the editorial team.
  */
-export const WHATSAPP_TEMPLATE_VERSION = "2026-11-v1";
+export const WHATSAPP_TEMPLATE_VERSION = "2026-11-v2";
 type Row = {emoji: string; label: string; keys: string[]};
 interface Template {heading: string; rows: Row[]; tags: string[]; temporary?: boolean}
 const row = (emoji: string, label: string, ...keys: string[]): Row => ({emoji,label,keys});
@@ -54,13 +55,11 @@ export function generateWhatsAppMessage(detail: AnnouncementDetail, websiteUrl: 
     const value = [...new Set(item.keys.map(key => valueText(fields[key])).filter(Boolean))].join(/Data|Periodo|Annate|Orario|Categorie\/annate/.test(item.label) ? " – " : " / ");
     if (value) lines.push(`${item.emoji} ${item.label}: ${value}`);
   }
-  const contacts = detail.contacts.filter(contact => contact.valid && ["email","phone"].includes(contact.kind)).map(contact => contact.value);
-  if (contacts.length) lines.push(`📲 Contatto: ${contacts.join(" / ")}`);
   const description = valueText(fields.descrizione_aggiuntiva);
   if (description) lines.push("",description);
   if (websiteUrl && detail.summary.status === "pubblicato") lines.push("",`🔗 Annuncio: ${websiteUrl}`);
   const sports = Array.isArray(fields.tipologie_sport) ? fields.tipologie_sport.filter((v): v is string => typeof v === "string").map(v => v.replace(/\s+/g,"")) : [];
   const tags = [...regionNames,...sports,...template.tags].map(v => "#"+v.replace(/[^\p{L}\p{N}]/gu,""));
   lines.push("",[...new Set(tags)].join(" "));
-  return {text: lines.join("\n"), templateVersion: WHATSAPP_TEMPLATE_VERSION, temporary: Boolean(template.temporary)};
+  return {text: publicContactText(lines.join("\n")), templateVersion: WHATSAPP_TEMPLATE_VERSION, temporary: Boolean(template.temporary)};
 }

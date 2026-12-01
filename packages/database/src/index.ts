@@ -1786,6 +1786,8 @@ export type Database = {
       admin_list_users_v1: {Args: {p_query?: Json}; Returns: Json}
       admin_get_user_v1: {Args: {p_id: string}; Returns: Json}
       admin_list_profiles_v1: {Args: {p_query?: Json}; Returns: Json}
+      web_profile_image_path_v1: {Args: {p_id: string; p_scope: string; p_viewer: string | null}; Returns: string | null}
+      admin_profile_image_path_v1: {Args: {p_id: string; p_scope: string}; Returns: string | null}
       admin_get_profile_v1: {Args: {p_id: string; p_type: string}; Returns: Json}
       admin_moderate_profile_v1: {Args: {p_id: string; p_type: string; p_operation: string; p_version: number; p_reason?: string | null}; Returns: Json}
       set_profile_follow_v2: {
@@ -1918,6 +1920,14 @@ export type Database = {
       }
       json_array_to_object: { Args: { _arr: Json[] }; Returns: Json }
       jsonb_array_to_object: { Args: { _arr: Json[] }; Returns: Json }
+      list_registration_profile_reminders_v1: {
+        Args: {p_profile_id: string}
+        Returns: {profile_type: string}[]
+      }
+      prepare_registration_v2: {
+        Args: {p_email: string; p_payload: Json}
+        Returns: string
+      }
       prepare_registration: {
         Args: { p_email: string; p_payload: Json }
         Returns: string
@@ -1952,6 +1962,14 @@ export type Database = {
           p_terms_version: string
           p_visibility: string
         }
+        Returns: Json
+      }
+      my_publication_contacts: {
+        Args: Record<PropertyKey, never>
+        Returns: { profile_type: string; email: string | null; phone: string | null; contact_role: string | null }[]
+      }
+      publish_announcement_v4: {
+        Args: { p_payload: Json; p_privacy_version: string; p_submission_id: string; p_terms_version: string; p_visibility: string; p_save_contacts: boolean }
         Returns: Json
       }
       publish_announcement_v3: {
@@ -2076,6 +2094,22 @@ export type Database = {
         Args: { p_profile_type: string; p_user_id: string }
         Returns: undefined
       }
+      my_interest_history: {
+        Args: {
+          p_direction: string
+          p_cursor_date: string | null
+          p_cursor_id: string | null
+        }
+        Returns: Json
+      }
+      admin_list_interests_v1: {
+        Args: { p_status: string; p_before: string | null }
+        Returns: Json
+      }
+      admin_decide_interest_v1: {
+        Args: { p_id: string; p_status: string; p_reason: string | null }
+        Returns: string
+      }
       submit_manifestazione_interesse_v1: {
         Args: {
           p_sender_user_uuid: string
@@ -2091,6 +2125,12 @@ export type Database = {
         }
         Returns: Json
       }
+      submit_manifestazione_interesse_v2: {
+        Args: Database["public"]["Functions"]["submit_manifestazione_interesse_v1"]["Args"] & {
+          p_message: string | null
+        }
+        Returns: Json
+      }
       submit_segnalazione_v1: {
         Args: {
           p_anonymous_key_hash: string | null
@@ -2100,6 +2140,36 @@ export type Database = {
           p_target_uuid: string
         }
         Returns: Json
+      }
+      reserve_team_sponsor_image_v1: {
+        Args: {p_auth_id: string; p_mime: string; p_id?: string}
+        Returns: string
+      }
+      team_sponsor_uploads_v1: {
+        Args: {p_auth_id: string; p_ids: string[]}
+        Returns: {id: string; mime: string}[]
+      }
+      get_team_sponsors_v1: {
+        Args: {p_profile: string; p_viewer: string | null}
+        Returns: Json
+      }
+      save_team_with_sponsors_v1: {
+        Args: {
+          p_auth_id: string
+          p_draft: Json
+          p_locations: Json
+          p_social_links: Json
+          p_expected_team_id: string | null
+          p_revision: string | null
+          p_operation_id: string
+          p_sponsors: Json
+          p_verified_images: string[]
+        }
+        Returns: Json
+      }
+      cleanup_team_sponsor_images_v1: {
+        Args: {p_removed: string[] | null}
+        Returns: {image_id: string}[]
       }
     }
     Enums: {

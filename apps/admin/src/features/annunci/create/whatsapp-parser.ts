@@ -251,7 +251,7 @@ export function parseWhatsAppMessage(rawText:string,messageUrl="",manualTarget="
    const rawReferent=phones.reduce((s,p)=>s.replace(p,""),noEmails).trim();
    let residue=rawReferent.replace(/[\s,;/|–—-]/g,"");
    if(phones.length===1&&/^\(?Padre\)?$|^Mister$|^DirettoreAgonistica$/i.test(residue)){put("contact","announcement","contactRole",rawReferent.replace(/[()]/g,"").trim());residue="";}
-   if(emails.length>1||phones.length>1)issue("Contatto",contact,"Scegli i recapiti pubblici tra quelli presenti nel messaggio.","announcement","publicPhone","CONTACT_SELECTION",[...emails,...phones]);
+   if(emails.length>1||phones.length>1)issue("Contatto",contact,"Scegli i recapiti privati tra quelli presenti nel messaggio.","announcement","publicPhone","CONTACT_SELECTION",[...emails,...phones]);
    else if(!emails.length&&!phones.length&&(/@/.test(noLinks)||/\d{4,}/.test(noLinks)))issue("Contatto",contact,"Il recapito indicato non è valido: correggilo oppure scegli un contatto disponibile.","announcement","publicPhone","CONTACT_INVALID");
    else if(residue||!emails.length&&!phones.length)exception("contact","Verifica le istruzioni di contatto e il referente. Non viene identificato automaticamente l’autore.","announcement","publicPhone",[...emails,...phones]);
  }

@@ -3,6 +3,7 @@ import {Alert, AlertDescription, AlertTitle} from "@/components/ui/alert";
 import {Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from "@/components/ui/empty";
 import type {AnnouncementDirectoryItem} from "@/features/annunci/announcement-model";
 import AnnouncementCard from "../cards/AnnouncementCard";
+import {AnnouncementCardActionsProvider} from "../cards/AnnouncementCardActions";
 
 export default function SimilarAnnouncements({announcements, unavailable}: {announcements: AnnouncementDirectoryItem[]; unavailable: boolean}) {
 	return (
@@ -17,9 +18,11 @@ export default function SimilarAnnouncements({announcements, unavailable}: {anno
 					<EmptyTitle>Nessun annuncio simile</EmptyTitle>
 					<EmptyDescription>Non ci sono ancora altri annunci pubblici dello stesso tipo.</EmptyDescription>
 				</EmptyHeader>
-			</Empty> : <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-				{announcements.map(announcement => <li key={announcement.id} className="min-w-0"><AnnouncementCard announcement={announcement} /></li>)}
-			</ul>}
+			</Empty> : <AnnouncementCardActionsProvider ids={announcements.map(item => item.id)}>
+				<ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+					{announcements.map(announcement => <li key={announcement.id} className="min-w-0"><AnnouncementCard announcement={announcement} /></li>)}
+				</ul>
+			</AnnouncementCardActionsProvider>}
 		</section>
 	);
 }

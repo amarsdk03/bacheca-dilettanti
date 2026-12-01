@@ -40,7 +40,7 @@ const {announcementContent} = load("apps/web/src/features/annunci/announcement-c
 
 function payload(type, teamSubtype, detail) {
 	return {version: model.PUBLISH_PAYLOAD_VERSION, submissionId: "11111111-1111-4111-8111-111111111111", visibility: "gratuito", profileType: type, teamSubtype, anonymousProfile: null, profileUpdate: null, announcement: {
-		type: model.getDatabaseAnnouncementType(type, teamSubtype), title: "", detail, locations: [{regione: "Lazio", citta: null}], contacts: {email: "", phone: ""}, extras: {genericLink: ""},
+		type: model.getDatabaseAnnouncementType(type, teamSubtype), title: "", detail, locations: [{regione: "Lazio", citta: null}], contacts: {email: "author@example.test", phone: ""}, extras: {genericLink: ""},
 	}, consents: {dataConfirmed: true, termsAccepted: true, privacyAccepted: true, newsletterSubscribed: false}};
 }
 
@@ -71,6 +71,14 @@ function profileLocationPayload(type, registered, locations) {
 	request[registered ? "profileUpdate" : "anonymousProfile"] = {type, draft: profiles[type], locations, socialLinks: createProfileSocialLinks()[type]};
 	return request;
 }
+
+test("publication requires a private contact in the profile step for both author modes", () => {
+	for (const registered of [true, false]) {
+		const request = profileLocationPayload("giocatore", registered, [{regione: "Lazio", citta: null}]);
+		request.announcement.contacts = {email: "", phone: ""};
+		assert.throws(() => parsePublishPayload(request, registered), error => error.step === 2 && /contatto/.test(error.message));
+	}
+});
 
 test("publication accepts foreign profile locations for guests and registered profile updates", () => {
 	for (const type of ["giocatore", "staff-sportivo", "arbitro", "squadra"]) {
@@ -221,6 +229,46 @@ test("rendered fields use the requested labels, empty placeholders, monetary con
 	assert.match(tournament, />€</);
 });
 
+test("shared announcement forms show required fields before extra details in Web and Admin", () => {
+	const Details = load("apps/web/src/features/pubblica-annuncio/components/AnnouncementDetailsForm.tsx").default;
+	const base = {
+		showMinorContactNotice: false, announcementTitle: "Titolo salvato", onAnnouncementTitleChange() {},
+		drafts: model.createAnnouncementDetailsDrafts(), onDraftsChange() {},
+		locations: [{regione: "Lazio", citta: "Roma"}], onLocationsChange() {},
+		contacts: {email: "", phone: ""}, onContactsChange() {}, extras: {genericLink: ""}, onExtrasChange() {},
+		image: null, onImageChange() {},
+	};
+	const cases = [
+		["giocatore", null, "Categorie ricercate", "Zone di ricerca", "announcement-player-description"],
+		["squadra", "cerca-giocatore", "Ruolo/i cercati", "Zone di ricerca", "team-player-group"],
+		["squadra", "cerca-staff", 'id="team-staff-requirements"', "Zone di ricerca", "team-staff-sector"],
+		["squadra", "cerca-partite-amichevoli", 'id="team-match-category"', "Zone di ricerca", "team-match-group"],
+		["squadra", "cerca-sponsor", 'id="team-sponsor-sector"', 'id="team-sponsor-offer"', "team-sponsor-description"],
+		["staff-sportivo", null, "Tipologia calcio", "Zone di ricerca", "staff-travel"],
+		["arbitro", null, "Tipologia calcio", "Zone di ricerca", "referee-car"],
+		["servizi-consulenze", null, 'id="service-presentation"', "Zone di ricerca", "service-specialization"],
+		["creators", null, "Di che zona/e ti occupi", 'id="creator-announcement-description"', "announcement-title"],
+		["torneo-evento", null, 'id="tournament-sport-type"', "Zona/e di svolgimento per questo torneo", "tournament-registration"],
+		["campi-impianti-sportivi", null, 'id="facility-sport-type"', 'id="facility-announcement-address"', "facility-cost"],
+	];
+	for (const section of ["all", "details"]) {
+		for (const [profileType, teamSubtype, first, second, optionalId] of cases) {
+			const html = renderToStaticMarkup(React.createElement(Details, {...base, profileType, teamSubtype, section, showPrivateContacts: false}));
+			const positions = [first, second, `id="${optionalId}"`].map(marker => html.indexOf(marker));
+			assert.ok(positions[0] >= 0 && positions[0] < positions[1] && positions[1] < positions[2], `${section}/${profileType}/${teamSubtype}`);
+			assert.match(html, /value="Titolo salvato"/);
+			if (profileType === "campi-impianti-sportivi" || teamSubtype === "cerca-sponsor") {
+				assert.doesNotMatch(html, /Zone di ricerca/);
+			}
+		}
+	}
+	const contactsOnly = renderToStaticMarkup(React.createElement(Details, {...base, profileType: "giocatore", teamSubtype: null, section: "contacts"}));
+	assert.match(contactsOnly, /Contenuti aggiuntivi/);
+	assert.match(contactsOnly, /Contatti annuncio \(privati\)/);
+	assert.ok(contactsOnly.indexOf("Contatti annuncio (privati)") < contactsOnly.indexOf("Contenuti aggiuntivi"));
+	assert.doesNotMatch(contactsOnly, /Categorie ricercate|Zone di ricerca|Titolo annuncio/);
+});
+
 // Invoke the actual wizard event handlers with deterministic React hook state.
 // Child components are markers: assertions inspect their real controlled props.
 function wizardHarness() {
@@ -245,12 +293,13 @@ function wizardHarness() {
 		},
 	};
 	const marker = () => null;
+	const PrivateContactFields = () => null;
 	const ProfileStep = () => null;
 	const Details = () => null;
 	const Selector = () => null;
 	const Confirmation = () => null;
 	const wizardLoader = sourceLoader({react: hooks,
-		"@/features/pubblica-annuncio/components/AnnouncementDetailsForm": {default: Details, __esModule: true},
+		"@/features/pubblica-annuncio/components/AnnouncementDetailsForm": {default: Details, PrivateContactFields, __esModule: true},
 		"@/features/pubblica-annuncio/components/PublishProfileStep": {default: ProfileStep, __esModule: true},
 		"@/features/pubblica-annuncio/components/SelezionaTipologiaAnnuncio": {default: Selector, __esModule: true},
 		"@/features/pubblica-annuncio/components/ConfermaInvioAnnuncio": {default: Confirmation, __esModule: true},
@@ -270,7 +319,7 @@ function wizardHarness() {
 		}
 		return null;
 	};
-	return {Wrapper, session, find, ProfileStep, Details, Selector, Confirmation};
+	return {Wrapper, session, find, PrivateContactFields, ProfileStep, Details, Selector, Confirmation};
 }
 
 test("changing profile or team subtype discards unsaved social and announcement data while step changes preserve them", () => {
@@ -283,6 +332,7 @@ test("changing profile or team subtype discards unsaved social and announcement 
 		const {createProfileDrafts, createProfileLocations} = profileLoader("apps/web/src/features/profilo/profile-model.ts");
 		const {createProfileSocialLinks} = profileLoader("apps/web/src/features/profilo/profile-social-links.ts");
 		const context = {profileId: "saved-profile", enabledProfileTypes: ["squadra", "creators", "servizi-consulenze"], authorizedRestrictedProfileTypes: ["creators", "servizi-consulenze"], drafts: createProfileDrafts(), locations: createProfileLocations(), socialLinks: createProfileSocialLinks()};
+		context.contactDefaults = {squadra: {email: "team@example.test", phone: ""}};
 		context.socialLinks.squadra.instagram = "saved-team";
 		context.professionalRegions = ["Lombardia", "Campania"];
 		context.locations["servizi-consulenze"] = [{regione: "Lombardia", citta: null}, {regione: "Campania", citta: null}];
@@ -292,12 +342,16 @@ test("changing profile or team subtype discards unsaved social and announcement 
 		const component = type => harness.find(form.render(), type);
 		component(harness.Selector).props.onTipologiaChangeAction("squadra");
 		component(harness.Selector).props.onSottotipologiaChangeAction("cerca-giocatore");
+		assert.equal(component(harness.PrivateContactFields).props.contacts.email, "team@example.test");
+		assert.equal(component(harness.Details).props.showPrivateContacts, false);
+		component(harness.PrivateContactFields).props.onContactsChange({email: "one-off@example.test", phone: ""});
 		component(harness.ProfileStep).props.onSocialLinksChange("instagram", "unsaved-team");
 		component(harness.Details).props.onAnnouncementTitleChange("Bozza");
 		component(harness.Details).props.onExtrasChange({genericLink: "https://example.com"});
 		component(harness.Selector).props.onContinueAction();
 		assert.equal(component(harness.ProfileStep).props.socialLinks.instagram, "unsaved-team");
 		assert.equal(component(harness.Details).props.announcementTitle, "Bozza");
+		assert.equal(component(harness.PrivateContactFields).props.contacts.email, "one-off@example.test");
 		const oldKey = component(harness.ProfileStep).key;
 		component(harness.Selector).props.onSottotipologiaChangeAction("cerca-staff");
 		assert.equal(component(harness.ProfileStep).props.socialLinks.instagram, "saved-team");
@@ -309,6 +363,8 @@ test("changing profile or team subtype discards unsaved social and announcement 
 		component(harness.Selector).props.onTipologiaChangeAction("squadra");
 		assert.equal(component(harness.ProfileStep).props.socialLinks.instagram, "saved-team");
 		component(harness.Selector).props.onTipologiaChangeAction("servizi-consulenze");
+		assert.equal(component(harness.PrivateContactFields).props.contacts.email, "");
+		assert.equal(context.contactDefaults.squadra.email, "team@example.test");
 		assert.deepEqual(component(harness.Details).props.allowedRegions, ["Lombardia", "Campania"]);
 		component(harness.Details).props.onLocationsChange([{regione: "Lombardia", citta: null}, {regione: "Campania", citta: null}]);
 		component(harness.ProfileStep).props.onLocationsChange("servizi-consulenze", [{regione: "Campania", citta: null}]);

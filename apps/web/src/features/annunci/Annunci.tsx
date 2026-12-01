@@ -22,6 +22,7 @@ import {Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVal
 import {Separator} from "@/components/ui/separator";
 import {Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger,} from "@/components/ui/sheet";
 import AnnouncementCard from "@/features/annunci/components/cards/AnnouncementCard";
+import {AnnouncementCardActionsProvider} from "@/features/annunci/components/cards/AnnouncementCardActions";
 import AnnouncementFiltersResetButton from "@/features/annunci/AnnouncementFiltersResetButton";
 import {
 	ANNOUNCEMENT_FILTER_OPTIONS,
@@ -311,11 +312,13 @@ async function AnnouncementResults({query, result: resultPromise}: AnnunciProps)
 			)}
 			{result.announcements.length > 0 ? (
 				<div className="flex flex-col gap-6">
-					<ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-						{result.announcements.map((announcement) => (
-							<li key={announcement.id} className="h-full"><AnnouncementCard announcement={announcement} showRegionBadge /></li>
-						))}
-					</ul>
+					<AnnouncementCardActionsProvider ids={result.announcements.map(item => item.id)}>
+						<ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+							{result.announcements.map((announcement) => (
+								<li key={announcement.id} className="h-full"><AnnouncementCard announcement={announcement} showRegionBadge /></li>
+							))}
+						</ul>
+					</AnnouncementCardActionsProvider>
 					<DirectoryPagination query={query} result={result} />
 				</div>
 			) : !result.error && <EmptyDirectory query={query} />}

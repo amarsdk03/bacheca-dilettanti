@@ -24,7 +24,7 @@ import {
 } from "@/features/profilo/profile-model";
 
 import {createProfileSocialLinks, type ProfileSocialPlatform,} from "@/features/profilo/profile-social-links";
-import AnnouncementDetailsForm from "@/features/pubblica-annuncio/components/AnnouncementDetailsForm";
+import AnnouncementDetailsForm, {PrivateContactFields} from "@/features/pubblica-annuncio/components/AnnouncementDetailsForm";
 import ConfermaInvioAnnuncio from "@/features/pubblica-annuncio/components/ConfermaInvioAnnuncio";
 import PublishProfileStep from "@/features/pubblica-annuncio/components/PublishProfileStep";
 import SelezionaTipologiaAnnuncio from "@/features/pubblica-annuncio/components/SelezionaTipologiaAnnuncio";
@@ -36,6 +36,7 @@ import {
 	cloneProfileLocations,
 	cloneProfileSocialLinks,
 	createAnnouncementDetailsDrafts,
+	getContactErrors,
 	getAnnouncementDetail,
 	getAnnouncementValidationErrors,
 	getDatabaseAnnouncementType,
@@ -51,6 +52,7 @@ import {
 } from "@/features/pubblica-annuncio/publish-model";
 import {normalizeFacilityOpeningHours} from "@/features/pubblica-annuncio/publish-field-validation";
 import {getAnnouncementImageError} from "@/features/pubblica-annuncio/types/announcementExtras";
+import {Checkbox} from "@/components/ui/checkbox";
 import {getMinorContactNotice} from "@bacheca/announcements/features/pubblica-annuncio/minor-contact-notice";
 
 interface PubblicaAnnuncioProps {
@@ -113,6 +115,8 @@ function PublishAnnouncementForm({
 	const [announcementTitle, setAnnouncementTitle] = useState("");
 	const [announcementLocations, setAnnouncementLocations] = useState<ProfileLocationDraft[]>([]);
 	const [contacts, setContacts] = useState<AnnouncementContacts>({email: "", phone: "", contactRole: ""});
+	const [saveContacts, setSaveContacts] = useState(false);
+	const contactErrors = getContactErrors(contacts);
 	const [extras, setExtras] = useState<AnnouncementExtras>({genericLink: ""});
 	const [announcementImage, setAnnouncementImage] = useState<File | null>(null);
 	const [announcementImagePreviewUrl, setAnnouncementImagePreviewUrl] = useState<string | null>(null);
@@ -151,10 +155,10 @@ function PublishAnnouncementForm({
 		profileValidationErrors.locations = professionalRegions.length === 0 ? PROFESSIONAL_REGIONS_EMPTY_MESSAGE : PROFESSIONAL_AREA_ERROR;
 	}
 	const profileValidationMessage = profileType
-		? Object.values(profileValidationErrors).find(Boolean) ?? null
+		? Object.values({...profileValidationErrors, ...contactErrors}).find(Boolean) ?? null
 		: "Seleziona una tipologia di profilo.";
 	const announcementValidationErrors = profileType
-		? getAnnouncementValidationErrors(profileType, teamSubtype, announcementDrafts, announcementLocations, contacts, extras, announcementTitle, registered)
+		? getAnnouncementValidationErrors(profileType, teamSubtype, announcementDrafts, announcementLocations, contacts, extras, announcementTitle)
 		: {};
 	const allowedAnnouncementRegions = profileType === "servizi-consulenze"
 		? professionalRegions
@@ -180,6 +184,7 @@ function PublishAnnouncementForm({
 		if (!announcementType || !detail) return null;
 		return {
 			version: PUBLISH_PAYLOAD_VERSION,
+			saveContacts,
 			submissionId,
 			visibility: "gratuito",
 			profileType,
@@ -206,7 +211,7 @@ function PublishAnnouncementForm({
 			},
 			consents: {dataConfirmed: false, termsAccepted: false, privacyAccepted: false, newsletterSubscribed: false},
 		};
-	}, [announcementDrafts, announcementLocations, announcementTitle, contacts, extras, profileDirty, profileDrafts, profileLocations, profileSocialLinks, profileType, profileUnlocked, registered, submissionId, teamSubtype]);
+	}, [announcementDrafts, announcementLocations, announcementTitle, contacts, saveContacts, extras, profileDirty, profileDrafts, profileLocations, profileSocialLinks, profileType, profileUnlocked, registered, submissionId, teamSubtype]);
 
 	const scrollToTop = () => window.scrollTo({top: 0, behavior: "smooth"});
 	const updateAnnouncementImage = (image: File | null) => {
@@ -238,18 +243,19 @@ function PublishAnnouncementForm({
 		if (!isPublishableProfileType(value)) return;
 		if (registered && !enabledProfileTypes.includes(value)) return;
 		if (value === profileType) return;
-		resetCompilation();
+		resetCompilation(value);
 		setProfileType(value);
 		setTeamSubtype(null);
 	};
 
-	const resetCompilation = () => {
+	const resetCompilation = (nextType = profileType) => {
 		setProfileDrafts(registered && profileContext ? cloneProfileDrafts(profileContext.drafts) : createProfileDrafts());
 		setProfileLocations(registered && profileContext ? cloneProfileLocations(profileContext.locations) : createProfileLocations());
 		setProfileSocialLinks(registered && profileContext ? cloneProfileSocialLinks(profileContext.socialLinks) : createProfileSocialLinks());
 		setAnnouncementDrafts(createAnnouncementDetailsDrafts());
 		setAnnouncementTitle("");
-		setContacts({email: "", phone: "", contactRole: ""});
+		setContacts((nextType && profileContext?.contactDefaults?.[nextType]) || {email: "", phone: "", contactRole: ""});
+		setSaveContacts(false);
 		setExtras({genericLink: ""});
 		updateAnnouncementImage(null);
 		setSubmissionId(globalThis.crypto.randomUUID());
@@ -440,6 +446,14 @@ function PublishAnnouncementForm({
 										errors={profileValidationVisible ? profileValidationErrors : {}}
 									/>
 								)}
+								{profileType && <PrivateContactFields contacts={contacts} onContactsChange={setContacts}
+									showMinorContactNotice={getMinorContactNotice(profileType, profileDrafts)} errors={profileValidationVisible ? contactErrors : {}} />}
+								{profileType && registered && (
+									<label className="flex items-center gap-3">
+										<Checkbox checked={saveContacts} onCheckedChange={setSaveContacts} />
+										Usa questi recapiti per i prossimi annunci di questo sottoprofilo
+									</label>
+								)}
 								<div className="flex justify-between gap-3">
 									<Button variant="outline" onClick={() => goToStep(1)}>Indietro</Button>
 									<Button onClick={prepareAnnouncementStep}>Avanti</Button>
@@ -453,6 +467,7 @@ function PublishAnnouncementForm({
 							<CardContent className="grid gap-8">
 								{profileType && (
 									<AnnouncementDetailsForm
+										showPrivateContacts={false}
 										key={submissionId}
 										allowedRegions={allowedAnnouncementRegions}
 										profileType={profileType}

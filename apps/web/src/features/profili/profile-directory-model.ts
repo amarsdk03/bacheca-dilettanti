@@ -1,3 +1,4 @@
+import {isSuspendedProfile} from "@/features/category-availability";
 import {REGIONI_ITALIANE} from "@/const/defaultConstants";
 import {
 	DISPONIBILITA_PROFILO_OPTIONS,
@@ -173,7 +174,7 @@ function supportsFilter(type: ProfileType, filter: ProfileFilterParam) {
 export function parseProfileDirectoryQuery(params: RawProfileSearchParams): ProfileDirectoryQuery {
 	const requestedTypes = new Set(asValues(params.type).filter(isProfileType));
 	const types = PROFILE_TYPES.filter(
-		(type) => requestedTypes.has(type) && !isLimitedProfileType(type),
+		(type) => requestedTypes.has(type) && !isSuspendedProfile(type) && !isLimitedProfileType(type),
 	);
 	const selectedType = types.length === 1 ? types[0] : null;
 	const filters = createEmptyProfileFilters();

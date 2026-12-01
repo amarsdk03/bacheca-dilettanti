@@ -29,6 +29,7 @@ try{
  }
  extraBrowser=await launchAnnunciBrowser({toolDir,chrome,workspace,env});browserStarted=true;await cli(["start","--browserUrl",extraBrowser.browserUrl,"--workspace",workspace.run,"--usageStatistics","false","--fileNavigations","false"]);
  const created=await cli(["new_page",origin+"/accesso","--timeout","90000"]),pageId=/(?:^|\n)(\d+):[^\n]*\[selected\]/m.exec(created)?.[1];assert(pageId,created);
+ await cli(["emulate",pageId,"--viewport","1440x900x1"]);
  const evaluate=async script=>{const output=await cli(["evaluate_script",script,"--pageId",pageId]);const match=/```json\s*([\s\S]*?)```/.exec(output);assert(match,output);return JSON.parse(match[1]);};
  const wait=async script=>{for(let i=0;i<60;i++){try{if(await evaluate(script))return;}catch(e){if(!/Execution context was destroyed|Cannot find context/.test(e.message))throw e;}await new Promise(r=>setTimeout(r,150));}throw new Error("WAIT: "+script);};
  const uid=async label=>{const snapshot=await cli(["take_snapshot",pageId]);const line=snapshot.split("\n").find(v=>v.includes(label));const id=/uid=([\w-]+)/.exec(line??"")?.[1];assert(id,label+"\n"+snapshot);return id;};
@@ -56,8 +57,8 @@ try{
  await evaluate("() => {sessionStorage.setItem("+JSON.stringify(storageKey)+","+JSON.stringify(JSON.stringify({version:1,state:whatsappState}))+ "); return true;}");
  await cli(["navigate_page",pageId,"--type","reload"]);await wait("() => !!document.querySelector('#whatsapp-content')");
  await click('button "Analizza messaggio"');await wait("() => document.body.textContent.includes('Campi precompilati')");assert.equal(fixture.creation.created,1);record("whatsapp-analysis-does-not-create-announcements");
- for(let i=0;i<4;i++)await click('button "Continua"');await wait("() => !!document.querySelector('[data-review-state=pending]')");
- await click('button "Crea annuncio"');assert.equal(fixture.creation.created,1);record("unreviewed-import-and-missing-fields-prevent-creation");
+ for(let i=0;i<4;i++)await click('button "Continua"');await wait("() => !!document.querySelector('[aria-label=\"Revisione estrazione WhatsApp\"]')");
+ await click('button "Crea annuncio"');assert.equal(fixture.creation.created,1);record("incomplete-whatsapp-import-prevents-creation");
  await cli(["take_screenshot",pageId,"--filePath",join(workspace.evidence,"creation-review.png")]);
  const messages=await cli(["list_console_messages",pageId,"--includePreservedMessages","true"]);writeFileSync(join(workspace.evidence,"console.txt"),messages);assert(!/hydration failed|hydration mismatch|uncaught|recoverable error/i.test(messages),messages);
  writeFileSync(join(workspace.evidence,"results.json"),JSON.stringify({checks,creation:fixture.creation},null,2));console.log("Evidence: "+workspace.evidence);

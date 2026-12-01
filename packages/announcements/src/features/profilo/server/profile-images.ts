@@ -26,3 +26,16 @@ export async function loadProfileImageUrlMap(
 
 	return profileImageRowsToMap(rows);
 }
+
+const imageHeaders = {"Cache-Control": "private, no-store, max-age=0", "X-Content-Type-Options": "nosniff"};
+
+export function missingProfileImage() {
+  return new Response(null, {status: 404, headers: imageHeaders});
+}
+
+export async function serveProfileImage(client: SupabaseClient<Database>, path: string | null) {
+  if (!path) return missingProfileImage();
+  const {data, error} = await client.storage.from("immagini_profili").download(path, {}, {cache: "no-store"});
+  if (error || !data) return missingProfileImage();
+  return new Response(data, {headers: {...imageHeaders, "Content-Type": "image/webp"}});
+}

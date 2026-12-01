@@ -79,14 +79,14 @@ function uiLoader(react = React) {
 }
 test("detail controls expose server denial reasons and keep incomplete approvals disabled", () => {
   const l = uiLoader(), Actions = l(base + "components/ModerateActions.tsx").ModerateActions;
-  const html = renderToStaticMarkup(React.createElement(Actions, { detail: { ...detail(), complete: false }, onChoose() {} }));
+  const html = renderToStaticMarkup(React.createElement(Actions, { detail: { ...detail(), complete: false, issues: [] }, onChoose() {} }));
   assert.match(html, /Approva/); assert.match(html, /Rifiuta/); assert.match(html, /Nascondi/); assert.match(html, /incompleto/); assert.match(html, /disabled/);
 });
 
-test("trashed controls expose only restore, including legacy incomplete content", () => {
+test("detail hides moderation controls for trashed announcements", () => {
   const Actions=uiLoader()(base+"components/ModerateActions.tsx").ModerateActions;
   const html=renderToStaticMarkup(React.createElement(Actions,{detail:{...detail(),complete:false,summary:{...detail().summary,trashed:true}},onChoose(){}}));
-  assert.match(html,/Ripristina dal cestino/); assert.doesNotMatch(html,/Approva|Rifiuta|Nascondi| disabled=""/);
+  assert.equal(html, "");
 });
 
 test("trash confirmation labels the reason as internal and blocks an empty submission", async () => {

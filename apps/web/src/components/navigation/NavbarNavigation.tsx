@@ -1,5 +1,6 @@
 "use client";
 
+import {isSuspendedProfile} from "@/features/category-availability";
 import {type ReactNode, useState} from "react";
 import Link from "next/link";
 import {usePathname, useSearchParams} from "next/navigation";
@@ -44,7 +45,7 @@ const ANNOUNCEMENT_NAVIGATION_OPTIONS = ANNOUNCEMENT_DIRECTORY_OPTIONS
 	.filter(option => option.profileType !== "squadra" || option.value === "annuncio_squadra_cerca_giocatore")
 	.map(option => option.profileType === "squadra" ? {...option, value: "annuncio_squadra", label: "Squadra"} : option);
 const PROFILE_NAVIGATION_OPTIONS = PROFILE_OPTIONS.filter(
-	({value}) => !isLimitedProfileType(value),
+	({value}) => !isSuspendedProfile(value) && !isLimitedProfileType(value),
 );
 
 function isPathActive(pathname: string, href: string) {

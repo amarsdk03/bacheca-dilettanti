@@ -1,2 +1,2 @@
 "use client";
-export {default} from "@bacheca/announcements/publication/features/pubblica-annuncio/components/AnnouncementDetailsForm";
+export {default, PrivateContactFields} from "@bacheca/announcements/publication/features/pubblica-annuncio/components/AnnouncementDetailsForm";

@@ -70,7 +70,7 @@ export default function ContattiAnnuncioFields({
 		<FieldSet>
 			<div>
 				<FieldLegend variant="label" className="field-legend-title mb-0">
-					Contatti pubblici per questo annuncio
+					Contatti annuncio (privati)
 				</FieldLegend>
 				<FieldDescription
 					className="text-red-800 font-medium mb-2 pt-1.5"
@@ -79,7 +79,7 @@ export default function ContattiAnnuncioFields({
 					Inserisci almeno un contatto tra email e telefono.
 				</FieldDescription>
 				<FieldDescription>
-					Consigliamo di inserire un indirizzo email, per associare questo annuncio a un futuro profilo del sito
+					I recapiti sono riservati a te e agli amministratori.
 				</FieldDescription>
 			</div>
 

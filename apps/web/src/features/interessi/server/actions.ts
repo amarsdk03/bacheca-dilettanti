@@ -1,5 +1,6 @@
 "use server";
 
+import {isSuspendedProfile, suspensionMessage} from "@/features/category-availability";
 import "server-only";
 import {getAuthenticatedViewer} from "@/features/auth/server/queries";
 import {
@@ -19,8 +20,9 @@ export async function submitInterest(target: InterestTarget, form: FormData): Pr
 		if (!account.utenteId || !account.registeredAt) return {status: "registration-required"};
 		if (!isInterestTarget(target)) return {status: "error", message: "Il contenuto indicato non è valido."};
 		const values = validateInterestForm(form);
+		if (isSuspendedProfile(values.profileType) || (target.kind === "profilo" && isSuspendedProfile(target.profileType))) return {status: "error", message: suspensionMessage};
 		if (Object.keys(values.fieldErrors).length) return {status: "error", message: "Controlla i campi indicati.", fieldErrors: values.fieldErrors};
-		const {data, error} = await createAdminClient().rpc("submit_manifestazione_interesse_v1", {
+		const {data, error} = await createAdminClient().rpc("submit_manifestazione_interesse_v2", {
 			p_sender_user_uuid: account.utenteId,
 			p_sender_profile_type: values.profileType,
 			p_target_kind: target.kind,
@@ -31,6 +33,7 @@ export async function submitInterest(target: InterestTarget, form: FormData): Pr
 			p_ownership_consent: values.ownershipConsent,
 			p_sharing_consent: values.sharingConsent,
 			p_consent_version: INTEREST_CONSENT_VERSION,
+			p_message: values.message,
 		});
 		if (error) {
 			console.error("[interests] Submission failed", {code: error.code});

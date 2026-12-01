@@ -22,6 +22,7 @@ function sourceLoader(overrides = {}) {
 		const localRequire = (specifier) => {
 			if (Object.hasOwn(overrides, specifier)) return overrides[specifier];
 			if (specifier === "server-only") return {};
+			if (specifier.startsWith("@bacheca/announcements/")) return load(path.join(root, "packages/announcements/src", specifier.slice("@bacheca/announcements/".length) + ".ts"));
 			if (!specifier.startsWith("@/") && !specifier.startsWith(".")) return require(specifier);
 			const base = specifier.startsWith("@/")
 				? path.join(root, "apps/web/src", specifier.slice(2))
@@ -77,15 +78,17 @@ test("metadata descriptions are normalized and shortened on a word boundary", ()
 	assert.doesNotMatch(result, /\s{2,}/);
 });
 
-function metadataImageRoute({listed = true, trashed = false, professional = false, regions = ["Lazio"]} = {}) {
+function metadataImageRoute({listed = true, trashed = false, professional = false, owns = false, regions = ["Lazio"]} = {}) {
 	const calls = [];
 	const admin = {
 		from() {
 			return {
 				select() { return this; },
 				is(column,value) { calls.push([column,value]); return this; },
+				in(key, values) { calls.push([key,values]); return this; },
 				eq() { return this; },
 				async maybeSingle() {
+					if (calls.some(([key, values]) => key === "tipologia_annuncio" && !values.includes(professional ? "annuncio_servizi_consulenze" : "annuncio_giocatore"))) return {data:null,error:null};
 					if (trashed && calls.some(([k,v]) => k === "eliminato_il" && v === null)) return {data:null,error:null};
 					return {data: {
 						stato_annuncio: listed ? "pubblicato" : "in_revisione",
@@ -106,6 +109,11 @@ function metadataImageRoute({listed = true, trashed = false, professional = fals
 	};
 	return sourceLoader({
 		"@/lib/supabase/admin": {createAdminClient: () => admin},
+		"@/lib/supabase/server": {createClient: async () => ({from() {
+			const query = admin.from();
+			if (!owns) query.maybeSingle = async () => ({data: null, error: null});
+			return query;
+		}})},
 		"@/features/annunci/announcement-model": {isValidAnnouncementId: (value) => /^[0-9a-f-]{36}$/.test(value)},
 		"@/features/annunci/announcement-visibility": {
 			isAnnouncementListed: (status, hidden, privateAnnouncement) => status === "pubblicato" && hidden === false && privateAnnouncement === false,
@@ -133,7 +141,16 @@ test("announcement metadata image is unavailable for suspended professional cont
 	for (const regions of [[], ["Lombardia"]]) {
 		const {GET} = metadataImageRoute({professional: true, regions});
 		const response = await GET(new Request("https://example.test/api/metadata/annuncio-immagine?id=11111111-1111-4111-8111-111111111111"));
-		assert.equal(response.status, regions.length === 0 ? 404 : 200);
+		assert.equal(response.status, 404);
+	}
+});
+
+test("owner preview of a suspended image requires the session read and stays private", async () => {
+	for (const owns of [false, true]) {
+		const {GET} = metadataImageRoute({professional: true, owns});
+		const response = await GET(new Request("https://example.test/api/metadata/annuncio-immagine?id=11111111-1111-4111-8111-111111111111&owner=1"));
+		assert.equal(response.status, owns ? 200 : 404);
+		assert.match(response.headers.get("cache-control"), /private, no-store/);
 	}
 });
 
@@ -148,7 +165,7 @@ test("trash image and malformed IDs return a non-cacheable 404 before touching S
 
 test("sitemap omits trash and its route is rendered dynamically", async () => {
   let excluded=false;
-  const query={ select(){return this;},is(k,v){excluded=k==="eliminato_il"&&v===null;return this;},or(){return this;},eq(){return this;},order(){return this;},range(){return this;},
+  const query={ select(){return this;},in(){return this;},is(k,v){excluded=k==="eliminato_il"&&v===null;return this;},or(){return this;},eq(){return this;},order(){return this;},range(){return this;},
     then(resolve){return Promise.resolve({data:excluded?[]:[{uuid:"trashed-id",creato_il:null}],error:null}).then(resolve);} };
   const load=sourceLoader({"@/lib/supabase/admin":{createAdminClient:()=>({from:()=>query})},"@/lib/articles":{},"@/server/metadata":{}});
   assert.deepEqual(await load("apps/web/src/server/sitemap-data.ts").loadSitemapAnnouncements(),[]);

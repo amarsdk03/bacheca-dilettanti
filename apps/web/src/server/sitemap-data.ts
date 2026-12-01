@@ -1,3 +1,4 @@
+import {isSuspendedProfile, availableAnnouncementTypes} from "@/features/category-availability";
 import "server-only";
 import {stateForProfile} from "@bacheca/announcements/features/profilo/profile-state";
 
@@ -64,7 +65,7 @@ export async function loadSitemapProfiles(): Promise<SitemapProfileEntry[]> {
 
 		for (const row of data ?? []) {
 			for (const [relation, type] of PROFILE_RELATIONS) {
-        if (stateForProfile(row.profile_type_state, type).hidden) continue;
+        if (isSuspendedProfile(type) || stateForProfile(row.profile_type_state, type).hidden) continue;
 				if (type === "servizi-consulenze" && !row.localita_profilo.some(location => location.sottoprofilo === type)) continue;
 				if (!records(row[relation]).some((child) => child.nascosto === false)) continue;
 				entries.push({id: row.uuid, type, updatedAt: row.ultima_modifica_il});
@@ -83,7 +84,7 @@ export async function loadSitemapAnnouncements(): Promise<SitemapAnnouncementEnt
 			.from("annuncio")
 			.select("uuid, creato_il, localita_annuncio(regione)")
 			.is("eliminato_il", null)
-			.or("tipologia_annuncio.neq.annuncio_servizi_consulenze,localita_annuncio.not.is.null")
+			.in("tipologia_annuncio", availableAnnouncementTypes)
 			.eq("stato_annuncio", "pubblicato")
 			.eq("nascosto", false)
 			.eq("privato", false)

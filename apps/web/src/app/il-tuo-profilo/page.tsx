@@ -5,8 +5,8 @@ import Footer from "@/components/navigation/Footer";
 import Navbar from "@/components/navigation/Navbar";
 import {requireAuthenticatedViewer} from "@/features/auth/server/queries";
 import IlTuoProfilo from "@/features/profilo/IlTuoProfilo";
+import {resolveDashboardSection} from "@/features/profilo/profile-dashboard-section";
 import {getProfileDashboardData} from "@/features/profilo/server/queries";
-import type {ProfileDashboardSection} from "@/features/profilo/types";
 import {dynamicMetadata} from "@/server/metadata";
 
 export const metadata: Metadata = dynamicMetadata({
@@ -25,20 +25,14 @@ interface IlTuoProfiloPageProps {
 	}>;
 }
 
-function getDashboardSection(value: string | string[] | undefined): ProfileDashboardSection {
-	const section = Array.isArray(value) ? value[0] : value;
-	return section === "annunci" || section === "relazioni" || section === "salvati" || section === "impostazioni" || section === "info"
-		? section
-		: "profilo";
-}
-
 export default async function IlTuoProfiloPage({searchParams}: IlTuoProfiloPageProps) {
 	const [account, params] = await Promise.all([requireAuthenticatedViewer(), searchParams]);
 	if (!account.registeredAt || !account.utenteId) redirect("/registrati");
 	const dashboardData = await getProfileDashboardData(account.utenteId);
 	const passwordParam = Array.isArray(params.password) ? params.password[0] : params.password;
 	const passwordUpdated = passwordParam === "aggiornata";
-	const initialSection = passwordUpdated ? "impostazioni" : getDashboardSection(params.sezione);
+	const sectionParam = Array.isArray(params.sezione) ? params.sezione[0] : params.sezione;
+	const initialSection = resolveDashboardSection(sectionParam, passwordUpdated);
 
 	return (
 		<>

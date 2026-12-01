@@ -2,8 +2,9 @@ import type {ProfileDraft, ProfileDrafts, ProfileLocations, ProfileType,} from "
 import type {ProfileSocialLinks, ProfileSocialLinksByType} from "@/features/profilo/profile-social-links";
 import type {AnnouncementType} from "@/features/annunci/announcement-model";
 import type {DashboardInteractions} from "@/features/interazioni/interaction-model";
+import type {TeamSponsorSave, TeamSponsorSnapshot} from "@/features/profilo/team-sponsors";
 
-export type ProfileDashboardSection = "profilo" | "annunci" | "relazioni" | "salvati" | "impostazioni" | "info";
+export type ProfileDashboardSection = "profilo" | "annunci" | "relazioni" | "salvati" | "manifestazioni-interesse" | "impostazioni";
 
 export interface ManagedProfile {
   officialVerified?: boolean;
@@ -43,9 +44,11 @@ export interface ProfileEditorSavePayload {
 	draft: ProfileDraft;
 	locations: ProfileLocations[ProfileType];
 	socialLinks: ProfileSocialLinks;
+	sponsors?: TeamSponsorSave;
 }
 
 export interface ProfileDashboardData {
+	teamSponsors?: TeamSponsorSnapshot | null;
 	interactions: DashboardInteractions;
 	newsletterSubscribed: boolean;
 	invitationCode: string;
@@ -53,6 +56,7 @@ export interface ProfileDashboardData {
 	mainImageUrl: string | null;
 	hasMainImage: boolean;
 	profiles: ManagedProfile[];
+	profileReminders: ProfileType[];
 	restrictedProfileAccess: Array<"servizi-consulenze" | "creators">;
 	professionalRegions: string[];
 	drafts: ProfileDrafts;

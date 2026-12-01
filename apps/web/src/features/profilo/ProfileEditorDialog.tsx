@@ -1,11 +1,12 @@
 "use client";
 
+import {isSuspendedProfile, suspensionMessage} from "@/features/category-availability";
 import {
 	PROFESSIONAL_REGIONS_EMPTY_MESSAGE,
 	PROFESSIONAL_REGIONS_ERROR,
 	professionalLocationsAllowed
 } from "@/features/profilo/professional-regions";
-import {useState, useTransition} from "react";
+import {useRef, useState, useTransition} from "react";
 import {CirclePlusIcon, LoaderCircleIcon, PencilIcon,} from "lucide-react";
 
 import {Alert, AlertDescription, AlertTitle} from "@/components/ui/alert";
@@ -38,6 +39,10 @@ import {
 	type ProfileSocialPlatform,
 } from "@/features/profilo/profile-social-links";
 import type {ProfileEditorSavePayload, ProfileMutationResult,} from "@/features/profilo/types";
+import TeamSponsorFields, {sponsorDraftError, type TeamSponsorDraft} from "./TeamSponsorFields";
+import {sponsorLink, TEAM_SPONSOR_BUCKET, type TeamSponsorSave, type TeamSponsorSnapshot} from "./team-sponsors";
+import {prepareTeamSponsorUpload} from "./server/team-sponsor-actions";
+import {createClient} from "@/lib/supabase/client";
 
 interface ProfileEditorDialogProps {
 	mode: "add" | "edit";
@@ -46,6 +51,8 @@ interface ProfileEditorDialogProps {
 	drafts: ProfileDrafts;
 	locations: ProfileLocations;
 	socialLinks: ProfileSocialLinksByType;
+	profileId?: string;
+	teamSponsors?: TeamSponsorSnapshot | null;
 	onClose: () => void;
 	onSave: (payload: ProfileEditorSavePayload) => Promise<ProfileMutationResult>;
 }
@@ -57,15 +64,24 @@ export default function ProfileEditorDialog({
 	drafts,
 	locations,
 	socialLinks,
+	profileId,
+	teamSponsors,
 	onClose,
 	onSave,
 }: ProfileEditorDialogProps) {
 	const [workingDrafts, setWorkingDrafts] = useState<ProfileDrafts>(() => mode === "add" ? createProfileDrafts() : structuredClone(drafts));
 	const [workingLocations, setWorkingLocations] = useState<ProfileLocations>(() => mode === "add" ? createProfileLocations() : ({...structuredClone(locations), "servizi-consulenze": locations["servizi-consulenze"].filter(({regione}) => professionalRegions.includes(regione))}));
 	const [workingSocialLinks, setWorkingSocialLinks] = useState<ProfileSocialLinksByType>(() => mode === "add" ? createProfileSocialLinks() : structuredClone(socialLinks));
+	const [sponsors, setSponsors] = useState<TeamSponsorDraft[]>(() => mode === "add" ? [] : (teamSponsors?.items ?? []).map(item => ({
+		id: item.id, name: item.name, link: item.link ?? "", imageId: item.imageId, file: null,
+	})));
+	const staged = useRef(new Map<string, {file: File; id: string}>());
+	const attempt = useRef<{payload: string; operationId: string} | null>(null);
+	const editSponsors = profileType === "squadra" && (mode === "add" || Boolean(teamSponsors));
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
 	const [showValidationErrors, setShowValidationErrors] = useState(false);
 	const [pending, startTransition] = useTransition();
+	const readOnly = isSuspendedProfile(profileType);
 	const selectedOption = PROFILE_OPTIONS.find(({value}) => value === profileType);
 	const requiredFieldErrors = getProfileRequiredFieldErrors(
 		profileType,
@@ -100,10 +116,25 @@ export default function ProfileEditorDialog({
 		}));
 	};
 
+	async function uploadSponsor(item: TeamSponsorDraft) {
+		if (!item.file && item.imageId) return item.imageId;
+		if (!item.file) throw new Error("Seleziona un’immagine per lo sponsor.");
+		const prior = staged.current.get(item.id);
+		if (prior?.file === item.file) return prior.id;
+		const reservation = await prepareTeamSponsorUpload(item.file.type);
+		if (!reservation) throw new Error("Non è stato possibile preparare il caricamento. Riprova.");
+		const {error} = await createClient().storage.from(TEAM_SPONSOR_BUCKET).uploadToSignedUrl(
+			reservation.id, reservation.token, item.file, {contentType: item.file.type},
+		);
+		if (error) throw new Error("Non è stato possibile caricare l’immagine. Riprova.");
+		staged.current.set(item.id, {file: item.file, id: reservation.id});
+		return reservation.id;
+	}
+
 	const handleSave = () => {
 		setErrorMessage(null);
 		setShowValidationErrors(true);
-		const firstError = Object.values(requiredFieldErrors)[0];
+		const firstError = Object.values(requiredFieldErrors)[0] ?? (editSponsors ? sponsors.map(sponsorDraftError).find(Boolean) : null);
 		if (firstError) {
 			setErrorMessage(firstError);
 			return;
@@ -111,14 +142,27 @@ export default function ProfileEditorDialog({
 		startTransition(async () => {
 			let result: ProfileMutationResult;
 			try {
-				result = await onSave({
+				const payload: ProfileEditorSavePayload = {
 					type: profileType,
 					draft: workingDrafts[profileType],
 					locations: workingLocations[profileType],
 					socialLinks: workingSocialLinks[profileType],
-				});
-			} catch {
-				setErrorMessage("La richiesta non è stata completata. Riprova.");
+				};
+				if (editSponsors) {
+					const items: TeamSponsorSave["items"] = [];
+					for (const item of sponsors) {
+						items.push({id: item.id, name: item.name.trim(), link: sponsorLink(item.link) ?? null, imageId: await uploadSponsor(item)});
+					}
+					const team = {teamId: mode === "add" ? null : teamSponsors?.teamId ?? null,
+						revision: mode === "add" ? null : teamSponsors?.revision ?? null, items};
+					const key = JSON.stringify({payload, team});
+					if (attempt.current?.payload !== key) attempt.current = {payload: key, operationId: crypto.randomUUID()};
+					payload.sponsors = {...team, operationId: attempt.current.operationId};
+				}
+				result = await onSave(payload);
+			} catch (error) {
+				setErrorMessage(error instanceof Error && error.message.startsWith("Non è stato possibile")
+					? error.message : "La richiesta non è stata completata. Riprova.");
 				return;
 			}
 
@@ -150,10 +194,10 @@ export default function ProfileEditorDialog({
 							: <PencilIcon aria-hidden="true" />}
 						{mode === "add"
 							? `Abilita ${selectedOption?.label ?? "profilo"}`
-							: `Aggiorna ${selectedOption?.label ?? "profilo"}`}
+							: `${readOnly ? "Consulta" : "Aggiorna"} ${selectedOption?.label ?? "profilo"}`}
 					</AlertDialogTitle>
 					<AlertDialogDescription id="profile-editor-description">
-						Compila i campi obbligatori e gli altri dati che vuoi mostrare. Il salvataggio aggiorna subito il tuo profilo.
+						{readOnly ? suspensionMessage : "Compila i campi obbligatori e gli altri dati che vuoi mostrare. Il salvataggio aggiorna subito il tuo profilo."}
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 
@@ -165,31 +209,36 @@ export default function ProfileEditorDialog({
 								<AlertDescription>{errorMessage}</AlertDescription>
 							</Alert>
 						)}
-						<ProfileDetailsForm
-							key={profileType}
-							type={profileType}
-							professionalRegions={professionalRegions}
-							drafts={workingDrafts}
-							locations={workingLocations}
-							onChange={updateProfileDraft}
-							onLocationsChange={updateProfileLocations}
-							socialLinks={workingSocialLinks[profileType]}
-							onSocialLinksChange={updateProfileSocialLinks}
-							errors={showValidationErrors ? requiredFieldErrors : {}}
-						/>
+						<fieldset disabled={readOnly || pending} className="grid gap-6">
+							<ProfileDetailsForm
+								key={profileType}
+								type={profileType}
+								professionalRegions={professionalRegions}
+								drafts={workingDrafts}
+								locations={workingLocations}
+								onChange={updateProfileDraft}
+								onLocationsChange={updateProfileLocations}
+								socialLinks={workingSocialLinks[profileType]}
+								onSocialLinksChange={updateProfileSocialLinks}
+								errors={showValidationErrors ? requiredFieldErrors : {}}
+							/>
+							{editSponsors && <TeamSponsorFields profileId={profileId} items={sponsors}
+								onChange={items => {setSponsors(items); setErrorMessage(null);}} showErrors={showValidationErrors} />}
+							{profileType === "squadra" && !editSponsors && <p role="status">Sponsor e partner non disponibili. Riapri l’editor per riprovare.</p>}
+						</fieldset>
 					</div>
 				</ScrollArea>
 
 				<AlertDialogFooter className="mx-0 mb-0 rounded-b-xl px-5 py-4 sm:px-6">
-					<AlertDialogCancel disabled={pending}>Annulla</AlertDialogCancel>
-					<Button type="button" onClick={handleSave} disabled={pending || (profileType === "servizi-consulenze" && professionalRegions.length === 0)}>
+					<AlertDialogCancel disabled={pending}>{readOnly ? "Chiudi" : "Annulla"}</AlertDialogCancel>
+					{!readOnly && <Button type="button" onClick={handleSave} disabled={pending || (profileType === "servizi-consulenze" && professionalRegions.length === 0)}>
 						{pending && <LoaderCircleIcon className="animate-spin" data-icon="inline-start" aria-hidden="true" />}
 						{pending
 							? "Salvataggio…"
 							: mode === "add"
 								? "Abilita profilo"
 								: "Salva modifiche"}
-					</Button>
+					</Button>}
 				</AlertDialogFooter>
 			</AlertDialogContent>
 		</AlertDialog>

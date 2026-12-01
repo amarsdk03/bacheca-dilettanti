@@ -1,3 +1,4 @@
+import {isSuspendedProfile, suspensionMessage} from "@/features/category-availability";
 import Image from "next/image";
 import Link from "next/link";
 import {ArrowUpRightIcon, CheckCircle2Icon, CircleAlertIcon, CrownIcon, SparklesIcon} from "lucide-react";
@@ -6,6 +7,7 @@ import {ExternalNavigationProvider} from "@/components/navigation/ExternalNaviga
 import {buttonVariants} from "@/components/ui/button-variants";
 import {Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from "@/components/ui/empty";
 import AnnouncementCard from "@/features/annunci/components/cards/AnnouncementCard";
+import {AnnouncementCardActionsProvider} from "@/features/annunci/components/cards/AnnouncementCardActions";
 import AnnouncementPreviewCard from "@/features/pubblica-annuncio/components/AnnouncementPreviewCard";
 import type {PublishConfirmationResult} from "@/features/pubblica-annuncio/server/confirmation";
 import {cn} from "@/lib/utils";
@@ -29,9 +31,9 @@ function MissingConfirmation({error}: {error: boolean}) {
 }
 
 export default function ConfermaPubblicazione({result}: {result: PublishConfirmationResult}) {
+	const suspended = result.status === "ok" && isSuspendedProfile(result.preview.profileType);
 	const regionalAnnouncements = result.status === "ok" ? result.regionalAnnouncements ?? [] : [];
 	const multipleAnnouncements = regionalAnnouncements.length > 1;
-	const referenceAnnouncement = result.status === "ok" ? regionalAnnouncements.find(item => item.id === result.preview.id) : undefined;
 	const statusCounts = new Map<string, number>();
 	for (const item of regionalAnnouncements) {
 		const label = formatPreviewStatus(item.status ?? null) ?? "Stato non disponibile";
@@ -47,7 +49,7 @@ export default function ConfermaPubblicazione({result}: {result: PublishConfirma
 								{result.awaitingPayment ? <CrownIcon className="size-8" /> : <CheckCircle2Icon className="size-8" />}
 							</div>
 							<p className="mt-5 font-mono text-xs font-bold uppercase tracking-[0.18em] text-brand-indigo">{result.awaitingPayment ? "Bozza salvata" : "Invio completato"}</p>
-							<h1 className="mt-5 font-home-display text-3xl uppercase tracking-tight sm:text-5xl">{result.awaitingPayment ? "Completa il pagamento." : (result.regionalAnnouncements?.length ?? 0) > 1 ? "I tuoi annunci sono stati inviati." : "Il tuo annuncio è stato inviato."}</h1>
+							<h1 className="mt-5 font-home-display text-3xl uppercase tracking-tight sm:text-5xl">{suspended ? suspensionMessage : result.awaitingPayment ? "Completa il pagamento." : (result.regionalAnnouncements?.length ?? 0) > 1 ? "I tuoi annunci sono stati inviati." : "Il tuo annuncio è stato inviato."}</h1>
 							<p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">
 								{result.awaitingPayment
 									? "L’annuncio è consultabile tramite link, ma non compare nelle ricerche e non entra in revisione finché il pagamento non è confermato."
@@ -86,9 +88,11 @@ export default function ConfermaPubblicazione({result}: {result: PublishConfirma
 									<SparklesIcon className="size-5 text-brand-indigo" />
 									<h2 id="suggested-announcements-title" className="text-2xl font-semibold tracking-tight">Ti potrebbe interessare...</h2>
 								</div>
-								<div className="mt-6 grid gap-5 md:grid-cols-3">
-									{result.suggestions.map((announcement) => <AnnouncementCard key={announcement.id} announcement={announcement} />)}
-								</div>
+								<AnnouncementCardActionsProvider ids={result.suggestions.map(item => item.id)}>
+									<div className="mt-6 grid gap-5 md:grid-cols-3">
+										{result.suggestions.map((announcement) => <AnnouncementCard key={announcement.id} announcement={announcement} />)}
+									</div>
+								</AnnouncementCardActionsProvider>
 							</section>
 						)}
 					</>

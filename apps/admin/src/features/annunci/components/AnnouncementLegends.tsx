@@ -62,9 +62,9 @@ export function AnnouncementLegend({kind}: { kind: "visibility" | "distribution"
 					</div>
 					<div>
 						<dt>N/A</dt>
-						<dd>Stato sconosciuto per l'annuncio</dd>
+						<dd>Stato sconosciuto per l’annuncio</dd>
 					</div>
 				</dl>}
-			{kind === "distribution" && <p className="text-sm text-muted-foreground">Per gestire al meglio la distribuzione degli annunci, visita la <GuardedLink href="/distribuzione" className="underline underline-offset-4" onClick={() => setOpen(false)}>sezione 'Distribuzione'</GuardedLink> della dashboard</p>}
+			{kind === "distribution" && <p className="text-sm text-muted-foreground">Per gestire al meglio la distribuzione degli annunci, visita la <GuardedLink href="/distribuzione" className="underline underline-offset-4" onClick={() => setOpen(false)}>sezione «Distribuzione»</GuardedLink> della dashboard</p>}
 		</DialogContent></Dialog>;
 }

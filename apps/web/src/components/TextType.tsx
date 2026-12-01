@@ -142,7 +142,7 @@ const TextType = ({
               setDisplayedText(prev => prev + processedText[currentCharIndex]);
               setCurrentCharIndex(prev => prev + 1);
             },
-            variableSpeed ? getRandomSpeed() : typingSpeed
+            getRandomSpeed()
           );
         } else if (textArray.length >= 1) {
           if (!loop && currentTextIndex === textArray.length - 1) return;
@@ -164,7 +164,7 @@ const TextType = ({
     currentCharIndex,
     displayedText,
     isDeleting,
-    typingSpeed,
+    getRandomSpeed,
     deletingSpeed,
     pauseDuration,
     textArray,
@@ -173,7 +173,6 @@ const TextType = ({
     initialDelay,
     isVisible,
     reverseMode,
-    variableSpeed,
     onSentenceComplete
   ]);
 

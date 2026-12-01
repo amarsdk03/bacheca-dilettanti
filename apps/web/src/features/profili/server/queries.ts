@@ -1,3 +1,5 @@
+import {publicContactProjection} from "@bacheca/announcements/features/annunci/public-contact-text";
+import {isSuspendedProfile} from "@/features/category-availability";
 import {countDirectoryRegions} from "@/components/navigation/directory-region-counts";
 import {currentCategoryLabel} from "@/features/profilo/current-team";
 import "server-only";
@@ -429,7 +431,7 @@ function mapProfileRow(row: ProfileDirectoryQueryRow, profileImages: ReadonlyMap
 		}, profileImages));
 	}
 
-	return profiles.filter(profile => !stateForProfile(row.profile_type_state, profile.type).hidden);
+	return profiles.filter(profile => !isSuspendedProfile(profile.type) && !stateForProfile(row.profile_type_state, profile.type).hidden).map(publicContactProjection);
 }
 
 
@@ -532,7 +534,7 @@ function emptyDirectoryResult(error = false): ProfileDirectoryResult {
 export async function loadRecentSimilarProfiles(
 	supabase: SupabaseClient<Database>, id: string, type: ProfileType,
 ): Promise<DirectoryProfile[]> {
-	if (isLimitedProfileType(type)) return [];
+	if (isSuspendedProfile(type) || isLimitedProfileType(type)) return [];
 	const {data: children, error} = await supabase.from(PROFILE_TABLE_BY_TYPE[type])
 		.select("id, uuid_profilo, profilo!inner(nascosto, uuid_utente)")
 		.eq("nascosto", false)

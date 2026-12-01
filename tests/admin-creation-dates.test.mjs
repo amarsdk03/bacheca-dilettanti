@@ -92,7 +92,8 @@ test("publication migration preserves regional dates, direct approval, current a
     }
     for (const date of ["2026-02-30","2999-01-01","1899-12-31",null,42]) await assert.rejects(call(51003,{...data,publication_date:date}),/ADMIN_CREATION_DATE_INVALID/);
     await assert.rejects(call(51004,data,{...listClaims(),sub:listId(2)}),/ADMIN_|ACCESS/);
-    const {publication_date,...legacy}=data;
+    const legacy = {...data};
+    delete legacy.publication_date;
     const current=await call(51005,legacy);
     assert((await h.db.query("select creato_il > now()-interval '1 minute' as recent from public.annuncio where uuid=$1",[current.announcementId])).rows[0].recent);
     assert.equal((await h.db.query("select count(*)::int n from private.admin_audit_event_v1 where action='announcement.create'")).rows[0].n,3);

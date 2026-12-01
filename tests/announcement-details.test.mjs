@@ -138,10 +138,11 @@ test("structured dates use Italian month names and generic sections remain compa
 const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const authorId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const otherId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
-const profile = {uuid: authorId, confermato_il: "2026-09-01T10:00:00Z", verificato_il: null, profilo_giocatore: [{id: 7, nascosto: false, nome: "Mario", cognome: "Rossi", anno_nascita: "2005", genere: "Uomo"}]};
+const activeProfileState = profile_type => ({profile_type, verified_at: null, admin_hidden: false});
+const profile = {uuid: authorId, confermato_il: "2026-09-01T10:00:00Z", profile_type_state: [activeProfileState("giocatore")], profilo_giocatore: [{id: 7, nascosto: false, nome: "Mario", cognome: "Rossi", anno_nascita: "2005", genere: "Uomo"}]};
 const row = (type = "annuncio_giocatore", child = {}) => ({
 	uuid: id, autore_annuncio: authorId, tipologia_annuncio: type, titolo_annuncio: null, creato_il: "2026-09-22", livello_annuncio: null,
-	stato_annuncio: "pubblicato", nascosto: false, privato: false,
+	stato_annuncio: "pubblicato", nascosto: false, privato: false, eliminato_il: null, profile_admin_hidden: false,
 	[type === "annuncio_creators" ? "annuncio_creator" : type]: {tipologie_sport: ["Calcio a 5", "Calcio a 11"], ruoli_principali: ["Difensore"], ruoli_secondari: ["Terzino destro", "Difensore centrale"], categorie_ricercate: ["Eccellenza", "Promozione"], descrizione_aggiuntiva: "Descrizione completa", ...child},
 	localita_annuncio: [{regione: "Lazio", citta: "Roma"}],
 });
@@ -186,7 +187,7 @@ function fixture({current = row(), authors = [profile], playerCareers = [], anon
 	}};
 	client.rpc = async name => {
 		assert.equal(name, "latest_regional_announcement_ids_v1");
-		return {data: current && current.stato_annuncio === "pubblicato" && current.nascosto === false && current.privato === false && !current.eliminato_il ? [{id: current.uuid}] : [], error: null};
+		return {data: current && current.stato_annuncio === "pubblicato" && current.nascosto === false && current.privato === false && !current.eliminato_il && !current.profile_admin_hidden ? [{id: current.uuid}] : [], error: null};
 	};
 	const load = sourceLoader({
 		"@/lib/supabase/admin": {createAdminClient: () => client},
@@ -295,20 +296,18 @@ test("anonymous player facets remain filterable and essential author info stays 
 	assert.doesNotMatch(JSON.stringify(detail.announcement.anonymousAuthorInfo), /uuid_utente|indirizzo_email/);
 });
 
-test("service and creator announcements are discoverable and have public details", async () => {
+test("suspended announcements are absent from discovery and direct details", async () => {
 	const cases = [
 		["annuncio_servizi_consulenze", "annuncio_servizi_consulenze", {figura_professionale: ["Preparatore atletico"], specializzazione: "Recupero", presentazione_servizi: "Consulenza sportiva", descrizione_aggiuntiva: "Allenamenti personalizzati"}],
 		["annuncio_creators", "annuncio_creator", {titolo_post: "Video tattici", descrizione_post: "Analisi partita", contenuto_post: "Approfondimento tecnico"}],
 	];
-	for (const [type, relation, child] of cases) {
+	for (const [type, relation, child] of [...cases, ["annuncio_campo_impianto", "annuncio_campo_impianto", {}]]) {
 		const current = {...row(type), [type]: undefined, [relation]: child};
 		const {queries, load} = fixture({current, authors: []});
 		const {parseAnnouncementDirectoryQuery} = load("apps/web/src/features/annunci/announcement-model.ts");
-		assert.equal((await queries.loadPublicAnnouncementDirectory(parseAnnouncementDirectoryQuery({type}))).total, 1, type);
+		assert.equal((await queries.loadPublicAnnouncementDirectory(parseAnnouncementDirectoryQuery({type}))).total, 0, type);
 		const detail = await queries.loadPublicAnnouncementDetail(id);
-		assert.equal(detail.status, "success", type);
-		assert.equal(detail.announcement.type, type);
-		assert.ok(detail.announcement.description);
+		assert.equal(detail.status, "not-found", type);
 	}
 });
 
@@ -449,16 +448,22 @@ test("custom announcement title takes precedence in result cards and detail head
 
 test("Staff, Arbitro and Impianto share the public profile title across cards, latest and details", async () => {
 	const cases = [
-		["annuncio_staff_sportivo", "profilo_staff_sportivo", {nome: "Anna", cognome: "Verdi"}, "Anna Verdi"],
-		["annuncio_arbitro", "profilo_arbitro", {nome: "Luca", cognome: "Neri"}, "Luca Neri"],
-		["annuncio_campo_impianto", "profilo_campi_impianti", {nome_organizzazione: "Centro Sportivo Roma"}, "Centro Sportivo Roma"],
+		["annuncio_staff_sportivo", "staff-sportivo", "profilo_staff_sportivo", {nome: "Anna", cognome: "Verdi"}, "Anna Verdi"],
+		["annuncio_arbitro", "arbitro", "profilo_arbitro", {nome: "Luca", cognome: "Neri"}, "Luca Neri"],
+		["annuncio_campo_impianto", "campi-impianti-sportivi", "profilo_campi_impianti", {nome_organizzazione: "Centro Sportivo Roma"}, "Centro Sportivo Roma"],
 	];
-	for (const [type, table, child, title] of cases) {
-		const author = {uuid: authorId, confermato_il: null, verificato_il: null, [table]: [{id: 7, nascosto: false, ...child}]};
+	for (const [type, profileType, table, child, title] of cases) {
+		const author = {uuid: authorId, confermato_il: null, profile_type_state: [activeProfileState(profileType)], [table]: [{id: 7, nascosto: false, ...child}]};
 		const current = fixture({current: row(type), authors: [author]});
 		const [card] = await current.queries.loadPublicAnnouncementsByIds([id]);
 		const latest = await current.queries.loadLatestPublicAnnouncements();
 		const detail = await current.queries.loadPublicAnnouncementDetail(id);
+		if (profileType === "campi-impianti-sportivi") {
+			assert.equal(card, undefined);
+			assert.deepEqual(latest.announcements, []);
+			assert.equal(detail.status, "not-found");
+			continue;
+		}
 		assert.equal(card.title, title, `${type}: card`);
 		assert.equal(latest.announcements[0].title, title, `${type}: latest`);
 		assert.equal(detail.announcement.title, title, `${type}: detail`);
@@ -594,7 +599,7 @@ test("missing current announcement prevents auxiliary queries", async () => {
 	assert.equal(calls.length, 1);
 });
 
-test("saved unlisted announcements are accessible by URL with contacts but absent from discovery", async () => {
+test("saved unlisted announcements are accessible by URL without contacts but absent from discovery", async () => {
 	const states = [
 		{stato_annuncio: "in_revisione"},
 		{stato_annuncio: "in_attesa_pagamento", nascosto: true, privato: true},
@@ -610,7 +615,9 @@ test("saved unlisted announcements are accessible by URL with contacts but absen
 		assert.equal(result.status, "success", JSON.stringify(state));
 		assert.equal(result.announcement.isListed, false);
 		assert.equal(result.announcement.moderationStatus, current.stato_annuncio);
-		assert.equal(result.announcement.contacts[0].value, "contact@example.test");
+		assert.ok(!Object.hasOwn(result.announcement, "contacts"));
+		assert.ok(!calls.some(call => call.table === "contatto_annuncio"));
+		assert.doesNotMatch(JSON.stringify(result), /contact@example.test/);
 		assert.equal(result.announcement.saveCount, null);
 		assert.ok(!calls.some(call => call.table === "annuncio_salvato"));
 		assert.doesNotMatch(JSON.stringify(result), /PRIVATE_NOTE|PRIVATE_OWNER|info_stato_annuncio|creato_da/);
@@ -628,13 +635,27 @@ test("saved unlisted announcements are accessible by URL with contacts but absen
 	}
 });
 
+test("public detail and listings redact private contacts repeated in free text and encoded links", async () => {
+	const current = {...row(), titolo_annuncio: "Scrivi a autore@example.test", annuncio_giocatore: {
+		...row().annuncio_giocatore, descrizione_aggiuntiva: "Telefono +39 (333) 123 4567, oppure https://example.test/?mail=autore%2540example.test",
+	}};
+	const {queries} = fixture({current});
+	const result = await queries.loadPublicAnnouncementDetail(id);
+	assert.equal(result.status, "success");
+	assert.equal(result.announcement.id, id);
+	assert.match(result.announcement.title, /Scrivi a .*privato/);
+	const listings = await queries.loadPublicAnnouncementsByIds([id]);
+	assert.equal(listings.length, 1);
+	assert.doesNotMatch(JSON.stringify([result, listings]), /autore(?:@|%25)|333|123 4567/);
+});
+
 test("preview tolerates missing optional relations and rejects unsupported types", async () => {
 	const current = {...row(), stato_annuncio: "in_revisione", annuncio_giocatore: null, localita_annuncio: []};
 	const {queries} = fixture({current, authors: []});
 	const result = await queries.loadPublicAnnouncementDetail(id);
 	assert.equal(result.status, "success");
 	assert.ok(result.announcement.title);
-	assert.deepEqual(result.announcement.contacts, []);
+	assert.ok(!Object.hasOwn(result.announcement, "contacts"));
 	assert.deepEqual(await fixture({current: {...current, tipologia_annuncio: "unsupported"}}).queries.loadPublicAnnouncementDetail(id), {status: "not-found"});
 });
 
@@ -687,7 +708,7 @@ test("announcement links open the saved detail in a new tab for both preview and
 	}
 });
 
-test("confirmation renders the saved preview and opens its detail in a new tab before approval or payment", () => {
+test("confirmation renders the saved preview and the action for managing or paying for the announcement", () => {
 	const Confirmation = sourceLoader()("apps/web/src/features/pubblica-annuncio/ConfermaPubblicazione.tsx").default;
 	for (const awaitingPayment of [true, false]) {
 		const preview = {
@@ -700,10 +721,9 @@ test("confirmation renders the saved preview and opens its detail in a new tab b
 		assert.match(html, /Annuncio salvato/);
 		assert.ok(html.includes(preview.status));
 		assert.match(html, /Nessuna località indicata/);
-		const link = [...html.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)].find(([anchor]) => anchor.includes(`href="/dettagli-annuncio?id=${id}"`))?.[0];
-		assert.ok(link);
-		assert.match(link, /target="_blank"/);
-		assert.match(link, /Anteprima/);
+		const actionHref = awaitingPayment ? `/pubblica-annuncio/pagamento?id=${id}` : "/il-tuo-profilo?sezione=annunci";
+		assert.ok(html.includes(`href="${actionHref}"`));
+		assert.ok(html.includes(awaitingPayment ? "Vai al pagamento" : "Gestisci i tuoi annunci"));
 	}
 });
 
@@ -807,9 +827,9 @@ test("count and similar failures are isolated, including rejected promises; zero
 	assert.ok(!Object.hasOwn(result.announcement, "authorFollowerCount"));
 });
 
-test("all eleven types render the configured sections, author header and complete additional information", async () => {
+test("available types render the configured sections, author header and complete additional information", async () => {
 	const load = sourceLoader();
-	const types = load("apps/web/src/features/annunci/announcement-content.ts").ACTIVE_ANNOUNCEMENT_TYPES;
+	const types = load("apps/web/src/features/category-availability.ts").availableAnnouncementTypes;
 	const Header = load("apps/web/src/features/annunci/components/details/AnnouncementDetailsHeader.tsx").default;
 	const Overview = load("apps/web/src/features/annunci/components/details/AnnouncementDetailsOverview.tsx").default;
 	for (const type of types) {
@@ -836,6 +856,7 @@ test("sidebar follows central content and orders profile, contacts, sponsor and 
 	const load = sourceLoader({
 		"@/features/interazioni/DetailActions": {__esModule: true, default: () => null},
 		"@/features/interessi/ProfileInterestDialog": {__esModule: true, default: ({children}) => children},
+		"@/features/interessi/InterestDialog": {InterestDialogTrigger: () => React.createElement("button", null, "Contatta")},
 	});
 	const Layout = load("apps/web/src/features/annunci/components/details/AnnouncementDetailsLayout.tsx").default;
 	const {announcement} = await fixture().queries.loadPublicAnnouncementDetail(id);
@@ -875,6 +896,10 @@ test("each announcement type preserves the requested section order including emp
 		annuncio_creators: ["Tipologia di contenuti", "Contenuto dell’annuncio"],
 	};
 	for (const [type, titles] of Object.entries(expected)) {
+		if (["annuncio_servizi_consulenze", "annuncio_creators", "annuncio_campo_impianto"].includes(type)) {
+			assert.equal((await fixture({current: row(type)}).queries.loadPublicAnnouncementDetail(id)).status, "not-found");
+			continue;
+		}
 		const {announcement} = await fixture({current: row(type), authors: []}).queries.loadPublicAnnouncementDetail(id);
 		assert.deepEqual(announcement.sections.map(section => section.title), titles, type);
 		assert.equal(new Set(announcement.sections.map(section => section.id)).size, titles.length);
@@ -1025,13 +1050,13 @@ test("external link intercepts normal, modified and middle clicks only inside th
 
 
 test("anonymous profile names protect existing announcement details and cards while preserving identity links", async () => {
- for (const [type, table, expected] of [
-  ["annuncio_giocatore", "profilo_giocatore", "Giocatore"],
-  ["annuncio_staff_sportivo", "profilo_staff_sportivo", "Staff sportivo"],
-  ["annuncio_arbitro", "profilo_arbitro", "Arbitro"],
-  ["annuncio_squadra_cerca_giocatore", "profilo_squadra", "Squadra"],
+ for (const [type, profileType, table, expected] of [
+  ["annuncio_giocatore", "giocatore", "profilo_giocatore", "Giocatore"],
+  ["annuncio_staff_sportivo", "staff-sportivo", "profilo_staff_sportivo", "Staff sportivo"],
+  ["annuncio_arbitro", "arbitro", "profilo_arbitro", "Arbitro"],
+  ["annuncio_squadra_cerca_giocatore", "squadra", "profilo_squadra", "Squadra"],
  ]) {
-  const privateAuthor = {...profile, [table]: [{nascosto: false, nominativo_anonimo: true, nome: "Nome riservato", cognome: "Cognome riservato", nome_societa: "Società riservata"}]};
+  const privateAuthor = {...profile, profile_type_state: [activeProfileState(profileType)], [table]: [{nascosto: false, nominativo_anonimo: true, nome: "Nome riservato", cognome: "Cognome riservato", nome_societa: "Società riservata"}]};
   const {queries, load} = fixture({current: row(type), authors: [privateAuthor]});
   const detail = await queries.loadPublicAnnouncementDetail(id);
   assert.equal(detail.status, "success");

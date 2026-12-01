@@ -26,7 +26,7 @@ export async function generateMetadata({searchParams}: ProfiliPageProps): Promis
 	if (PROFILE_DIRECTORY_COMING_SOON) {
 		return dynamicMetadata({
 			title: "Profili · Presto in arrivo",
-			description: "Le otto directory del calcio dilettantistico saranno nuovamente disponibili a breve: giocatori, squadre, staff, arbitri, eventi, impianti, servizi e creators.",
+			description: "Le directory di giocatori, squadre, staff, arbitri ed eventi saranno nuovamente disponibili a breve.",
 			canonicalPath: "/profili",
 			openGraphPath: "/profili",
 		});

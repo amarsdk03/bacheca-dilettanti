@@ -49,6 +49,7 @@ return function AnnouncementPreviewCard({preview, presentation = "preview"}: {pr
 			)}
 			{preview.linkedTeams.length > 0 && <section className="flex min-w-0 flex-col gap-1.5"><h3 className={cn(labelClass, "font-semibold uppercase tracking-wide text-muted-foreground")}>Squadre collegate</h3><TeamProfileLinks teams={preview.linkedTeams} newTab /></section>}
 			{(hasContacts || preview.genericLink) && <><Separator /><div className="flex flex-wrap gap-x-4 gap-y-2 text-sm leading-6">
+				{hasContacts && <span className="w-full font-semibold">Contatti annuncio (privati)</span>}
 				{preview.contacts.map(contact => <span key={contact} className="inline-flex min-w-0 items-center gap-1.5 wrap-anywhere">{contact.includes("@") ? <MailIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" /> : <PhoneIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}{contact}</span>)}
 				{preview.genericLink && <ExternalLink href={preview.genericLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-primary underline underline-offset-4">Link annuncio <ExternalLinkIcon className="size-3.5" aria-hidden="true" /></ExternalLink>}
 			</div></>}

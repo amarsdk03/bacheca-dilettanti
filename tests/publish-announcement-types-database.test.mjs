@@ -13,9 +13,9 @@ function functionSql(source, name) {
 	const start = source.indexOf(`create or replace function ${name}(`);
 	assert.notEqual(start, -1);
 	const suffix = source.slice(start);
-	const match = /\r?\n\$\$;/.exec(suffix);
+	const match = /\r?\n(?:end )?\$\$;/.exec(suffix);
 	assert.ok(match);
-	return suffix.slice(0, match.index + match[0].length);
+	return suffix.slice(0, match.index + match[0].length).replaceAll("\r\n", "\n");
 }
 
 test("all nine announcement types publish through the current free RPC", async t => {
@@ -307,6 +307,74 @@ test("all nine announcement types publish through the current free RPC", async t
 				assert.equal((await db.query("select count(*)::int n from public.contatto_annuncio where uuid_annuncio=$1",[id])).rows[0].n,1);
 			}
 			assert.equal((await db.query("select count(*)::int n from private.announcement_submission where submission_id=$1",[submission])).rows[0].n,1);
+		});
+		await t.test("private contacts are mandatory; only an explicit new submission changes the owner's current instance defaults", async () => {
+			await db.exec(sqlSource("20261005165123_optional_registered_announcement_contacts"));
+			await db.exec(`
+				grant usage on schema private to authenticated;
+				create table private.admin_creation_submission_v1(actor_auth_uuid uuid);
+				alter table public.profilo_giocatore add column id bigint default 1;
+				create function private.active_subprofile_instance_v1(uuid,text) returns bigint language sql stable as $$
+					select id from public.profilo_giocatore where uuid_profilo=$1 and $2='giocatore'
+				$$;
+			`);
+			const previousAdmin = sqlSource("20261107152140_admin_announcement_creation")
+				.replace("create function public.admin_create_announcement_v1(", "create or replace function public.admin_create_announcement_before_direct_v1(");
+			await db.exec(functionSql(previousAdmin, "public.admin_create_announcement_before_direct_v1"));
+			await db.exec(sqlSource("20261128125412_private_publication_contacts"));
+			const policyStart = original.indexOf("alter table public.contatto_annuncio enable row level security;");
+			const policyEnd = original.indexOf("\n  );", policyStart);
+			assert.ok(policyStart >= 0 && policyEnd > policyStart);
+			await db.exec(original.slice(policyStart, policyEnd + 5));
+			await db.exec("grant usage on schema auth to authenticated; grant select on public.utente, public.annuncio to authenticated");
+			const publish = async (key, contacts, save, base = updatedPlayerPayload) => (await db.query(
+				"select public.publish_announcement_v4($1,$2,'2026-09-23','2026-09-23','gratuito',$3) result",
+				[key, JSON.stringify({...base, contacts: {contactRole: null, ...contacts}}), save])).rows[0].result;
+			const defaults = async () => (await db.query("select * from public.my_publication_contacts()")).rows;
+			const email = "owner@example.test", contacts = {email, phone: null, contactRole: "Segreteria"};
+			const key = "abababab-abab-4bab-8bab-abababababab";
+			await db.exec("set role authenticated");
+			assert.deepEqual(await defaults(), []);
+			await assert.rejects(() => publish(key, {email:null,phone:null}, false), /INVALID_PUBLISH_PAYLOAD/);
+			const success = await publish(key, contacts, true);
+			assert.equal(success.status, "success");
+			const expected = [{profile_type:"giocatore", email, phone:null, contact_role:"Segreteria"}];
+			assert.deepEqual(await defaults(), expected);
+			const snapshot = () => db.query("select valore from public.contatto_annuncio where uuid_annuncio=$1", [success.announcementId]);
+			assert.equal((await snapshot()).rows[0].valore, email);
+			const oneOff = await publish("cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd", {...contacts, email:"single@example.test"}, false);
+			assert.equal(oneOff.status, "success");
+			assert.deepEqual(await defaults(), expected);
+			assert.equal((await publish(key, {...contacts, email:"retry@example.test"}, true)).idempotent, true);
+			assert.deepEqual(await defaults(), expected);
+			await assert.rejects(() => db.query("select * from private.publication_contact_default"), /permission denied/);
+			await db.exec("reset role");
+			assert.equal((await db.query("select valore from public.contatto_annuncio where uuid_annuncio=$1", [oneOff.announcementId])).rows[0].valore, "single@example.test");
+			await db.exec("update public.profilo_giocatore set id=null");
+			const failedKey = "efefefef-efef-4fef-8fef-efefefefefef";
+			await assert.rejects(() => publish(failedKey, contacts, true), /instance_id/);
+			assert.deepEqual((await db.query("select id from private.regional_publication where submission_id=$1", [failedKey])).rows, []);
+			await db.exec("update public.profilo_giocatore set id=2");
+			assert.deepEqual(await defaults(), []);
+			await db.exec("update public.profilo_giocatore set id=1");
+			await db.exec("create or replace function auth.uid() returns uuid language sql stable as $$select '99999999-9999-4999-8999-999999999999'::uuid$$");
+			await db.exec("set role authenticated");
+			assert.deepEqual(await defaults(), []);
+			assert.deepEqual((await snapshot()).rows, []);
+			await db.exec("reset role; set role anon");
+			await assert.rejects(defaults, /permission denied/);
+			await assert.rejects(snapshot, /permission denied/);
+			await db.exec("reset role");
+			await db.exec(`create or replace function auth.jwt() returns jsonb language sql stable as $$select '{"email":"second-guest@example.test"}'::jsonb$$;
+				insert into auth.users values (auth.uid(), 'second-guest@example.test', now());
+				set role authenticated;`);
+			const guestKey = "fafafafa-fafa-4afa-8afa-fafafafafafa";
+			await assert.rejects(() => publish(guestKey, {email:null,phone:null}, false, guestPayload), /INVALID_PUBLISH_PAYLOAD/);
+			const guest = await publish(guestKey, guestPayload.contacts, true, guestPayload);
+			assert.equal(guest.status, "success");
+			assert.deepEqual(await defaults(), []);
+			assert.equal((await db.query("select valore from public.contatto_annuncio where uuid_annuncio=$1", [guest.announcementId])).rows[0].valore, guestPayload.contacts.email);
+			await db.exec("reset role");
 		});
 	} finally {
 		await db.close();

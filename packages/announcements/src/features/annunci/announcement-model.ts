@@ -397,16 +397,6 @@ export interface AnnouncementDetailField {
 	wide?: boolean;
 }
 
-export type AnnouncementContactKind = "email" | "phone";
-
-export interface AnnouncementContact {
-	kind: AnnouncementContactKind;
-	label: string;
-	value: string;
-	href: string;
-	referentRole: string | null;
-}
-
 export interface AnnouncementPlayerRoles {
 	primaryRoles: string[];
 	secondaryRoles: string[];
@@ -484,8 +474,6 @@ export interface AnnouncementDetail extends AnnouncementDirectoryItem {
 	similarAnnouncementsUnavailable: boolean;
 	fields: AnnouncementDetailField[];
 	locations: PublicProfileLocation[];
-	contacts: AnnouncementContact[];
-	contactsUnavailable: boolean;
 	playerRoles?: AnnouncementPlayerRoles;
 }
 

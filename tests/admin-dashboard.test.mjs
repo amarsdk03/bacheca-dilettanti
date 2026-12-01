@@ -18,25 +18,35 @@ function harness({ pathname = "/", status = "admin" } = {}) {
       delete props.prefetch;
       return React.createElement("a", { href, className, onClick, ...props }, children);
     } },
-    "next/navigation": { usePathname: () => pathname, redirect(url) { throw new Error("REDIRECT:" + url); }, notFound() { throw new Error("NOT_FOUND"); } },
+    "next/navigation": { usePathname: () => pathname, useRouter: () => ({push() {}}), redirect(url) { throw new Error("REDIRECT:" + url); }, notFound() { throw new Error("NOT_FOUND"); } },
     "@/features/auth/server/queries": { getAdminContext: async () => { verifications++; return { status: currentStatus, authId: "never-serialize-auth-id" }; } },
     "@/features/auth/server/actions": { logoutAction() {} },
+    "@/features/interests/ModerationActions": {ModerationActions: () => null},
+    "@/lib/supabase/server": {createReadClient() {throw new Error("READ_BEFORE_ADMIN_GUARD");}},
     "@/features/home/server/queries": { getAdminHomeSummary: async () => ({ status: "unavailable", correlationId: "test" }), getAdminHomeActivity: async () => ({ status: "unavailable", correlationId: "test" }) },
     // Streaming data blocks have dedicated coverage in admin-home-interface.
     "@/features/home/server/blocks": { HomeKpiSection: () => null, HomeActivitySection: () => null },
+    "./useHomeChart": {useHomeChart: () => ({selected: "profits", pending: false, result: null, refresh() {}})},
+    "next/font/google": {Inter: () => ({variable: ""}), Roboto: () => ({variable: ""}), Roboto_Mono: () => ({variable: ""})},
+    "@/features/annunci/create/store": {
+      useOptionalAnnouncementDraft: () => null,
+      useAnnouncementDraft: selector => selector({storageError: null}),
+      AnnouncementDraftProvider: ({children}) => children,
+    },
+    "motion/react": require("motion/react"),
     "../server/actions": { logoutAction() {} },
   };
   for (const name of ["@base-ui/react/button", "@base-ui/react/input", "@base-ui/react/separator", "@base-ui/react/tooltip",
-    "@base-ui/react/dialog", "@base-ui/react/alert-dialog", "@base-ui/react/merge-props", "@base-ui/react/use-render",
+    "@base-ui/react/dialog", "@base-ui/react/alert-dialog", "@base-ui/react/select", "@base-ui/react/popover", "@base-ui/react/toggle", "@base-ui/react/toggle-group", "@base-ui/react/merge-props", "@base-ui/react/use-render",
     "class-variance-authority", "clsx", "tailwind-merge", "lucide-react"]) dependencies[name] = require(name);
   return { load: adminServerLoader({ dependencies }), setStatus(value) { currentStatus = value; }, count: () => verifications };
 }
 
 test("catalog contains exactly the approved order/groups and unique routes", () => {
   const { DASHBOARD_SECTIONS: sections, DASHBOARD_GROUPS: groups, findDashboardSection, isSectionActive } = harness().load("apps/admin/src/features/dashboard/sections.ts");
-  assert.deepEqual(sections.map(({ title }) => title), ["Home", "Annunci", "Segnalazioni", "Utenti", "Profili", "Codici invito", "Pagamenti", "Promo e crediti", "Distribuzione", "Statistiche", "Registro attività", "Integrazioni", "Versioni sito web"]);
+  assert.deepEqual(sections.map(({ title }) => title), ["Home", "Annunci", "Segnalazioni", "Manifestazioni d’interesse", "Utenti", "Profili", "Codici invito", "Pagamenti", "Promo e crediti", "Distribuzione", "Statistiche", "Registro attività", "Integrazioni", "Versioni sito web"]);
   assert.deepEqual(groups, [null, "Contenuti", "Community", "Gestione", "Analitiche"]);
-  assert.equal(new Set(sections.map(({ href }) => href)).size, 13);
+  assert.equal(new Set(sections.map(({ href }) => href)).size, 14);
   assert.equal(findDashboardSection("impostazioni"), undefined); assert.equal(findDashboardSection("__proto__"), undefined);
   assert(isSectionActive("/annunci/123", "/annunci")); assert(!isSectionActive("/annunci-vecchi", "/annunci")); assert(!isSectionActive("/annunci", "/"));
 });
@@ -47,7 +57,8 @@ for (const status of ["anonymous", "denied", "unavailable"]) {
     await assert.rejects(h.load(dashboardRoot + "layout.tsx").default({ children: "private child" }), /REDIRECT:\/accesso/);
     await assert.rejects(h.load(dashboardRoot + "page.tsx").default(), /REDIRECT:\/accesso/);
     await assert.rejects(h.load(dashboardRoot + "[section]/page.tsx").default({ params: Promise.resolve({ section: "annunci" }) }), /REDIRECT:\/accesso/);
-    assert.equal(h.count(), 3);
+    await assert.rejects(h.load(dashboardRoot + "manifestazioni-interesse/page.tsx").default({ searchParams: Promise.resolve({}) }), /REDIRECT:\/accesso/);
+    assert.equal(h.count(), 4);
   });
 }
 
@@ -62,10 +73,10 @@ test("every provisional section has its exact title/icon and approved message", 
   const h = harness();
   const { DASHBOARD_SECTIONS: sections } = h.load("apps/admin/src/features/dashboard/sections.ts");
   const page = h.load(dashboardRoot + "[section]/page.tsx").default;
-  for (const section of sections.slice(1).filter((section) => section.slug !== "annunci")) {
+  for (const section of sections.slice(1).filter((section) => !["annunci", "manifestazioni-interesse"].includes(section.slug))) {
     const html = renderToStaticMarkup(await page({ params: Promise.resolve({ section: section.slug }) }));
     assert.match(html, new RegExp(section.title)); assert.match(html, /<h1[^>]*>.*<svg/);
-    assert.match(html, /Presto in arrivo…/); assert.match(html, /Tranquillo Gabbo, ti prometto che questa sezione arriverà molto presto/);
+    assert.match(html, /Sezione presto in arrivo!/); assert.match(html, /Questa sezione della dashboard sarà disponibile a breve/);
     assert(!html.includes("never-serialize-auth-id")); assert(!html.includes("<table"));
   }
   await assert.rejects(page({ params: Promise.resolve({ section: "not-a-section" }) }), /NOT_FOUND/);
@@ -74,7 +85,7 @@ test("every provisional section has its exact title/icon and approved message", 
 
 test("Home keeps one welcome heading without an icon or duplicate logout", async () => {
   const html = renderToStaticMarkup(await harness().load(dashboardRoot + "page.tsx").default());
-  assert.match(html, /Bentornato, admin!/); assert(!html.match(/<h1[^>]*>[\s\S]*?<\/h1>/)?.[0].includes("<svg")); assert(!html.includes("<form"));
+  assert.match(html, /Bentornato, Gabriele!/); assert(!html.match(/<h1[^>]*>[\s\S]*?<\/h1>/)?.[0].includes("<svg")); assert(!html.includes("<form"));
 });
 
 test("desktop shell shows navigation, active section, skip link, main landmark and footer logout", async () => {
@@ -95,8 +106,10 @@ test("collapsed sidebar keeps accessible links, compact logo and logout without 
   const { SidebarProvider } = h.load("apps/admin/src/components/ui/sidebar.tsx");
   const { TooltipProvider } = h.load("apps/admin/src/components/ui/tooltip.tsx");
   const { DashboardSidebar } = h.load("apps/admin/src/features/dashboard/components/DashboardSidebar.tsx");
+  const { UnsavedChangesProvider } = h.load("apps/admin/src/features/navigation/UnsavedChanges.tsx");
   const html = renderToStaticMarkup(React.createElement(TooltipProvider, null,
-    React.createElement(SidebarProvider, { defaultOpen: false }, React.createElement(DashboardSidebar))));
+    React.createElement(UnsavedChangesProvider, null,
+      React.createElement(SidebarProvider, { defaultOpen: false }, React.createElement(DashboardSidebar)))));
   assert.match(html, /data-state="collapsed"/); assert.match(html, /data-collapsible="icon"/);
   assert.match(html, /logo.png/); assert.match(html, /aria-label="Logout"/); assert.match(html, /aria-label="Utenti"/);
   assert.match(html, /<button[^>]*type="submit"[^>]*aria-label="Logout"|<button[^>]*aria-label="Logout"[^>]*type="submit"/);
@@ -120,7 +133,8 @@ test("mobile menu selections/close control dismiss the drawer and keep the banne
   const close = elements.find((node) => node.props["aria-label"] === "Chiudi menu"); assert(close);
   close.props.onClick();
   const links = elements.filter((node) => node.props.tooltip && node.props.render?.props.href);
-  assert.equal(links.length, 13); links[4].props.onClick();
+  assert.equal(links.length, 14);
+  links.find(node => node.props.render.props.href === "/manifestazioni-interesse").props.render.props.onLeave();
   assert.deepEqual(dismissed, [false, false]);
 });
 

@@ -108,12 +108,12 @@ test("monthly dataset renders real chart containers, separate denominators and a
   const html = renderToStaticMarkup(React.createElement(renderer().default, { chart: users }));
   assert.equal((html.match(/data-slot="chart"/g) ?? []).length, 2); assert.equal((html.match(/<details/g) ?? []).length, 2); assert.match(html, /Totale profili: 2/); assert.match(html, /Nel periodo selezionato \(12 mesi\)/); assert(!html.includes("include periodi parziali")); assert.match(html, /aria-valuetext="1 su 2"/); assert.match(html, /Non confrontabile/);
 });
-test("chart mode icons and partial-period label reflect the visible mode", () => {
+test("chart mode toggle exposes the visible mode and labels partial periods", () => {
   const chart = {...users, breakdown: users.series.map(row => ({key: row.month, counts: row.count ? [{key:"giocatore",count:row.count}] : []}))};
   const Chart = renderer().default;
   const total = renderToStaticMarkup(React.createElement(Chart, {chart, split:false}));
   const separated = renderToStaticMarkup(React.createElement(Chart, {chart, split:true}));
-  assert.match(total, /lucide-chart-column-big/); assert.match(separated, /lucide-chart-column-stacked/);
+  assert.match(total, /aria-pressed="false"/); assert.match(separated, /aria-pressed="true"/);
   assert.match(total, /\(\* = Periodo parziale\)/);
 });
 test("zero monthly events retain twelve rows and empty distribution does not render a dummy pie", () => {

@@ -69,7 +69,7 @@ function savedFixture(type, profileType, detail, drafts, overrides = {}) {
 	const payload = request(type, profileType, detail);
 	const row = {uuid: id, autore_annuncio: profileId, titolo_annuncio: payload.announcement.title, tipologia_annuncio: type, stato_annuncio: "pubblicato", nascosto: false, privato: false, eliminato_il: null, creato_il: "2026-11-01", livello_annuncio: null, [type === "annuncio_creators" ? "annuncio_creator" : type]: payload.announcement.detail, localita_annuncio: payload.announcement.locations, contatto_annuncio: [{tipo: "email", valore: "recap@example.test", referente: "Segreteria"}]};
 	const child = {id: 7, nascosto: false, ...drafts[profileType]};
-	const profile = {uuid: profileId, uuid_utente: "local-user", nascosto: false, confermato_il: "2026-09-01", [relations[profileType]]: [child], localita_profilo: locations.map(location => ({...location, sottoprofilo: profileType, id_sottoprofilo: 7}))};
+	const profile = {uuid: profileId, uuid_utente: "local-user", nascosto: false, confermato_il: "2026-09-01", profile_type_state: [{profile_type: profileType, verified_at: null, admin_hidden: false}], [relations[profileType]]: [child], localita_profilo: locations.map(location => ({...location, sottoprofilo: profileType, id_sottoprofilo: 7}))};
 	const calls = [];
 	const client = {from(table) {
 		const call = {table, operations: []}; calls.push(call);
@@ -103,6 +103,12 @@ test("all eleven summaries retain current form fields and public profile informa
 		const confirmation = await load("apps/web/src/features/pubblica-annuncio/server/confirmation.ts").loadPublishConfirmation(id);
 		assert.equal(confirmation.status, "ok", type);
 		const result = await load("apps/web/src/features/annunci/server/queries.ts").loadPublicAnnouncementDetail(id);
+		if (["creators", "servizi-consulenze", "campi-impianti-sportivi"].includes(profileType)) {
+			assert.equal(result.status, "not-found");
+			assert.deepEqual(draft.summarySections, confirmation.preview.summarySections);
+			assert.equal(confirmation.isListed, false);
+			continue;
+		}
 		assert.equal(result.status, "success", type);
 		const {announcementDetailPreview} = load("apps/web/src/features/annunci/components/details/AnnouncementDetailsRecap.tsx");
 		const publicPreview = announcementDetailPreview(result.announcement);
@@ -133,7 +139,13 @@ test("default titles match public details for every type and both registered and
 		const draft = fixture.load("apps/web/src/features/pubblica-annuncio/announcement-preview.ts").buildPublishPreview(fixture.payload, drafts, null, null, locations);
 		const confirmation = await fixture.load("apps/web/src/features/pubblica-annuncio/server/confirmation.ts").loadPublishConfirmation(id);
 		const detailResult = await fixture.load("apps/web/src/features/annunci/server/queries.ts").loadPublicAnnouncementDetail(id);
-		assert.equal(confirmation.status, "ok"); assert.equal(detailResult.status, "success");
+		assert.equal(confirmation.status, "ok");
+		if (["creators", "servizi-consulenze", "campi-impianti-sportivi"].includes(profileType)) {
+			assert.equal(detailResult.status, "not-found");
+			assert.equal(confirmation.preview.title, draft.title);
+			continue;
+		}
+		assert.equal(detailResult.status, "success");
 		assert.equal(draft.title, detailResult.announcement.title, `${type} anonymous=${anonymous}: draft`);
 		assert.equal(confirmation.preview.title, detailResult.announcement.title, `${type} anonymous=${anonymous}: confirmation`);
 	}
@@ -188,6 +200,7 @@ test("public details retain the hidden Overview, show the shared summary and lea
 	const baseLoad = sourceLoader(), drafts = setupDrafts(baseLoad);
 	const overrides = {
 		"@/features/interessi/ProfileInterestDialog": {__esModule: true, default: ({children}) => children},
+		"@/features/interessi/InterestDialog": {InterestDialogTrigger: () => React.createElement("button", null, "Contatta")},
 		"@/features/interazioni/DetailActions": {__esModule: true, default: () => null},
 		"./AnnouncementAuthorCard": {__esModule: true, default: () => React.createElement("div", null, "Profilo autore")},
 	};
@@ -201,7 +214,7 @@ test("public details retain the hidden Overview, show the shared summary and lea
 		const cardEnd = html.indexOf('<aside aria-label="Profilo autore, contatti e sponsor"');
 		assert.ok(cardEnd > html.indexOf("announcement-preview-card"));
 		assert.doesNotMatch(html.slice(0, cardEnd), /recap@example.test|mailto:/);
-		assert.equal(html.includes("mailto:recap@example.test"), authenticated);
+		assert.doesNotMatch(html, /recap@example\.test/);
 		assert.match(html, /Contatta/);
 		assert.match(html, /Annunci simili/);
 	}

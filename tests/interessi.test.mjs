@@ -23,6 +23,11 @@ function loader(stubs = {}) {
 		new Function("require", "module", "exports", outputText)((name) => {
 			if (name in stubs) return stubs[name];
 			if (name === "server-only") return {};
+			const sharedPrefix = "@bacheca/announcements/";
+			if (name.startsWith(sharedPrefix)) {
+				const base = path.join(root, "packages/announcements/src", name.slice(sharedPrefix.length));
+				return load([base, `${base}.ts`, `${base}.tsx`].find((candidate) => existsSync(candidate)));
+			}
 			if (name.startsWith("@/") || name.startsWith(".")) {
 				const base = name.startsWith("@/") ? path.join(root, "apps/web/src", name.slice(2)) : path.resolve(path.dirname(file), name);
 				return load([base, `${base}.ts`, `${base}.tsx`].find((candidate) => existsSync(candidate)));
@@ -82,6 +87,14 @@ test("quota results distinguish daily and target limits and format a safe retry 
 	assert.equal(model.interestRpcResult({status: "unexpected"}).status, "error");
 });
 
+test("messages are optional, normalize line endings and count Unicode characters", () => {
+	assert.equal(model.validateInterestForm(form()).message, null);
+	assert.equal(model.validateInterestForm(form({message: " \t\n "})).message, null);
+	assert.equal(model.validateInterestForm(form({message: " Prima riga\r\nSeconda riga "})).message, "Prima riga\nSeconda riga");
+	assert.deepEqual(model.validateInterestForm(form({message: "🙂".repeat(300)})).fieldErrors, {});
+	assert.equal(model.validateInterestForm(form({message: "🙂".repeat(301)})).fieldErrors.message, model.INTEREST_MESSAGE_LIMIT_ERROR);
+});
+
 function actionFixture(viewer = account, rpcResponse = {status: "success"}) {
 	const calls = [];
 	const load = loader({
@@ -101,7 +114,7 @@ test("server action rejects guests, incomplete accounts and invalid forms withou
 	}
 	const fixture = actionFixture();
 	assert.equal((await fixture.action({...target, profileType: "wrong"}, form())).status, "error");
-	for (const overrides of [{ownershipConsent: null}, {sharingConsent: null}, {email: ""}]) {
+	for (const overrides of [{ownershipConsent: null}, {sharingConsent: null}, {email: ""}, {message: "a".repeat(301)}]) {
 		assert.equal((await fixture.action(target, form(overrides))).status, "error");
 	}
 	assert.equal(fixture.calls.length, 0);
@@ -109,31 +122,135 @@ test("server action rejects guests, incomplete accounts and invalid forms withou
 
 test("server action derives app identity from the session and persists only validated data", async () => {
 	const fixture = actionFixture();
-	const input = form({senderUserId: "spoofed", recipientUserId: "spoofed"});
+	const input = form({senderUserId: "spoofed", recipientUserId: "spoofed", message: " Disponibile per un colloquio "});
 	assert.equal((await fixture.action(target, input)).status, "success");
-	assert.deepEqual(fixture.calls, [{name: "submit_manifestazione_interesse_v1", args: {
+	assert.deepEqual(fixture.calls, [{name: "submit_manifestazione_interesse_v2", args: {
 		p_sender_user_uuid: userId, p_sender_profile_type: "giocatore", p_target_kind: "profilo", p_target_uuid: targetId,
 		p_target_profile_type: "squadra", p_email: "user@example.com", p_phone: null,
 		p_ownership_consent: true, p_sharing_consent: true, p_consent_version: "2026-10-05-v1",
+		p_message: "Disponibile per un colloquio",
 	}}]);
 	assert.equal((await actionFixture(account, {status: "own_target"}).action(target, form())).status, "error");
 });
 
-function contextFixture({viewer = account, recipientUser = "recipient", registeredAt = "2026-01-01", sender = true, active = ["giocatore", "squadra"], primary = "squadra", listed = true} = {}) {
+test("private history validates the request and uses only the caller's session", async () => {
+	let viewer = null;
+	const calls = [];
+	const cursor = {date: "2026-11-29T10:00:00.123456+00:00", id: "9007199254740993"};
+	const load = loader({
+		"@/features/annunci/server/queries": {loadPublicAnnouncementsByIds: async ids => {
+			assert.deepEqual(ids, [targetId]);
+			return [{id: targetId, title: "Titolo con owner@example.test"}];
+		}},
+		"@/features/profili/server/queries": {loadPublicSubprofiles: async () => assert.fail("No linked profile")},
+		"@/features/auth/server/queries": {getAuthenticatedViewer: async () => viewer},
+		"@/lib/supabase/server": {createClient: async () => ({rpc: async (name, args) => {
+			calls.push({name, args});
+			return {data: {items: [{id: "1", createdAt: cursor.date, senderType: "giocatore",
+				sender: {label: "Giocatore", href: null}, targetKind: "annuncio",
+				target: {label: "Annuncio", href: "/dettagli-annuncio?id=" + targetId},
+				email: "sender@example.test", phone: null, message: "Testo <b>semplice</b>"}], nextCursor: null}, error: null};
+		}})},
+	});
+	const {loadInterestHistory} = load("apps/web/src/features/interessi/server/history.ts");
+	assert.deepEqual(await loadInterestHistory("ricevute", null), {status: "unavailable"});
+	viewer = account;
+	assert.deepEqual(await loadInterestHistory("tutte", null), {status: "unavailable"});
+	assert.deepEqual(await loadInterestHistory("ricevute", {...cursor, id: "9223372036854775808"}), {status: "unavailable"});
+	assert.equal(calls.length, 0);
+	const result = await loadInterestHistory("ricevute", cursor);
+	assert.equal(result.status, "success");
+	assert.doesNotMatch(result.page.items[0].target.label, /owner@example.test/);
+	assert.match(result.page.items[0].target.label, /Titolo con/);
+	assert.equal(result.page.items[0].target.href, "/dettagli-annuncio?id=" + targetId);
+	assert.equal(result.page.items[0].email, "sender@example.test");
+	assert.equal(result.page.items[0].message, "Testo <b>semplice</b>");
+	assert.deepEqual(calls, [{name: "my_interest_history", args: {p_direction: "ricevute", p_cursor_date: cursor.date, p_cursor_id: cursor.id}}]);
+});
+
+test("history opens the requested tab and defaults to received", () => {
+	for (const [query, label] of [["", "Ricevute"], ["interessi=inviate", "Inviate"], ["interessi=ricevute", "Ricevute"]]) {
+		const load = loader({
+			"next/navigation": {useSearchParams: () => new URLSearchParams(query)},
+			"./server/history": {loadInterestHistory: () => assert.fail("History loads after mount")},
+		});
+		const History = load("apps/web/src/features/interessi/InterestHistorySection.tsx").default;
+		const html = renderToStaticMarkup(React.createElement(History));
+		assert.match(html, /Manifestazioni d’interesse/);
+		assert.match(html, new RegExp('<button(?=[^>]*role="tab")(?=[^>]*aria-selected="true")[^>]*>' + label + "</button>"));
+		assert.match(html, /Caricamento/);
+	}
+});
+
+const activeProfileStates = types => types.map(profile_type => ({profile_type, verified_at: null, admin_hidden: false}));
+
+test("card actions batch public targets and withhold owners and unavailable announcements without loading defaults", async () => {
+	const ids = Array.from({length: 7}, (_, index) => "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa" + index);
+	let viewer = account;
+	const calls = [];
+	const load = loader({
+		"@/features/auth/server/queries": {getAuthenticatedViewer: async () => viewer},
+		"@/lib/supabase/server": {createClient: () => assert.fail("No sender defaults for card labels")},
+		"@/lib/supabase/admin": {createAdminClient: () => ({from(table) {
+			const call = {table, filters: []};
+			calls.push(call);
+			const rows = {
+				annuncio: [
+					{uuid: ids[0], autore_annuncio: "anonymous-name-registered", creato_da: null},
+					{uuid: ids[1], autore_annuncio: "no-account", creato_da: null},
+					{uuid: ids[2], autore_annuncio: "no-account", creato_da: userId},
+					{uuid: ids[3], autore_annuncio: "own-profile", creato_da: null},
+					{uuid: ids[4], autore_annuncio: "otp-profile", creato_da: null},
+					{uuid: ids[5], autore_annuncio: "hidden-profile", creato_da: null},
+				],
+				profilo: [{uuid: "anonymous-name-registered", uuid_utente: targetId}, {uuid: "no-account", uuid_utente: null},
+					{uuid: "own-profile", uuid_utente: userId}, {uuid: "otp-profile", uuid_utente: "otp"}],
+				utente: [{utente_uuid: targetId, registrato_il: "2026-09-01"}, {utente_uuid: userId, registrato_il: "2026-09-01"},
+					{utente_uuid: "otp", registrato_il: null}],
+			};
+			return {
+				select(columns) {call.columns = columns; return this;},
+				eq(key, value) {call.filters.push([key, value]); return this;},
+				in(key, value) {call.filters.push([key, value]); return this;},
+				is(key, value) {call.filters.push([key, value]); return this;},
+				then(resolve) {return resolve({data: rows[table], error: null});},
+			};
+		}})},
+	});
+	const {loadAnnouncementCardActions} = load("apps/web/src/features/interessi/server/card-actions.ts");
+	assert.deepEqual(await loadAnnouncementCardActions(ids), {
+		[ids[0]]: "interest", [ids[1]]: "bacheca", [ids[2]]: "unavailable", [ids[3]]: "unavailable", [ids[4]]: "bacheca",
+	});
+	assert.equal(calls.length, 3);
+	assert.ok(calls[0].filters.some(([key, value]) => key === "uuid" && value.length === 7));
+	for (const name of ["tipologia_annuncio", "eliminato_il", "profile_admin_hidden", "stato_annuncio", "nascosto", "privato"]) {
+		assert.ok(calls[0].filters.some(([key]) => key === name));
+	}
+	assert.ok(calls.every(call => !/email|phone|telefono/.test(call.columns)));
+	viewer = null;
+	assert.equal((await loadAnnouncementCardActions(ids))[ids[0]], "bacheca");
+	assert.deepEqual(await loadAnnouncementCardActions(["invalid"]), {});
+	assert.equal(calls.length, 6);
+});
+
+function contextFixture({viewer = account, recipientUser = "recipient", registeredAt = "2026-01-01", sender = true, active = ["giocatore", "squadra"], primary = "squadra", listed = true, creator = null, recipientHeld = false} = {}) {
 	const load = loader({
 		"@/features/profilo/server/profile-images": {loadProfileImageUrlMap: async () => new Map()},
 		"@/features/auth/server/queries": {getAuthenticatedViewer: async () => viewer},
 		"@/lib/supabase/admin": {createAdminClient: () => ({from(table) {
-			return {select() {return this;}, is() {return this;}, eq() {return this;}, async maybeSingle() {
-				return {error: null, data: table === "annuncio" ? (listed ? {autore_annuncio: targetId} : null)
+			if (table === "profile_type_state") return {select() {return this;}, async in() {
+				return {error: null, data: [{profile_id: targetId, profile_type: "squadra", verified_at: null, admin_hidden: recipientHeld}]};
+			}};
+			return {select() {return this;}, in(){return this;}, is() {return this;}, eq() {return this;}, async maybeSingle() {
+				return {error: null, data: table === "annuncio" ? (listed ? {autore_annuncio: targetId, creato_da: creator} : null)
 					: table === "profilo" ? {uuid_utente: recipientUser}
 					: table === "utente" ? {registrato_il: registeredAt} : {id: 1}};
 			}};
 		}})},
-		"@/lib/supabase/server": {createClient: async () => ({from(table) {
-			return {select() {return this;}, is() {return this;}, eq() {return this;}, async maybeSingle() {
+		"@/lib/supabase/server": {createClient: async () => ({rpc: async () => ({data: [{profile_type: "squadra", email: "team@example.test"}], error: null}), from(table) {
+			return {select() {return this;}, in(){return this;}, is() {return this;}, eq() {return this;}, async maybeSingle() {
 				const tables = {giocatore: "profilo_giocatore", squadra: "profilo_squadra", "staff-sportivo": "profilo_staff_sportivo"};
-				return {error: null, data: table === "profilo" ? (sender ? {uuid: userId, tipologia_principale: primary} : null)
+				return {error: null, data: table === "profilo" ? (sender ? {uuid: userId, tipologia_principale: primary, profile_type_state: activeProfileStates(active)} : null)
 					: active.some((type) => tables[type] === table) ? {id: 1, nome: "Goncalo", cognome: "Ramos", nome_societa: "Squadra Test"} : null};
 			}};
 		}})},
@@ -142,6 +259,7 @@ function contextFixture({viewer = account, recipientUser = "recipient", register
 }
 
 test("context hides own/anonymous/unpublished targets and only returns active owned profile choices", async () => {
+	assert.equal((await contextFixture({recipientHeld: true})(target)).status, "unavailable");
 	assert.equal((await contextFixture({recipientUser: userId})(target)).status, "unavailable");
 	assert.equal((await contextFixture({recipientUser: null})(target)).status, "unavailable");
 	assert.equal((await contextFixture({registeredAt: null})(target)).status, "unavailable");
@@ -149,7 +267,13 @@ test("context hides own/anonymous/unpublished targets and only returns active ow
 	assert.equal((await contextFixture({viewer: null})(target)).status, "guest");
 	assert.equal((await contextFixture({sender: false})(target)).status, "profile-required");
 	assert.equal((await contextFixture({active: []})(target)).status, "profile-required");
+	const annuncio = {kind: "annuncio", id: targetId};
+	for (const opts of [{viewer: null}, {recipientUser: null}, {registeredAt: null}]) {
+		assert.equal((await contextFixture(opts)(annuncio)).status, "bacheca");
+	}
+	assert.equal((await contextFixture({creator: userId, recipientUser: null})(annuncio)).status, "unavailable");
 	const context = await contextFixture()(target);
+	assert.equal(context.profiles.find(profile => profile.type === "squadra").contacts.email, "team@example.test");
 	assert.equal(context.status, "ready");
 	assert.deepEqual(context.profiles.map(({type, isPrimary}) => ({type, isPrimary})), [
 		{type: "giocatore", isPrimary: false}, {type: "squadra", isPrimary: true},
@@ -183,8 +307,8 @@ function dialogFixture() {
 			AlertDialogTrigger: element("button"), AlertDialogCancel: element("button"),
 		},
 	});
-	const Dialog = load("apps/web/src/features/interessi/InterestDialog.tsx").default;
-	return (context) => renderToStaticMarkup(React.createElement(Dialog, {target, context, href: `/dettagli-profilo?id=${targetId}&type=squadra`}));
+	const {InterestDialogProvider, InterestDialogTrigger} = load("apps/web/src/features/interessi/InterestDialog.tsx");
+	return (context, selected = target) => renderToStaticMarkup(React.createElement(InterestDialogProvider, {target: selected, title: "Titolo locale", context, href: `/dettagli-profilo?id=${targetId}&type=squadra`}, React.createElement(InterestDialogTrigger)));
 }
 
 test("dialog defaults to the main subprofile, blank contacts and two unchecked mandatory consents", () => {
@@ -194,6 +318,9 @@ test("dialog defaults to the main subprofile, blank contacts and two unchecked m
 	assert.match(html, /name="profileType" value="squadra"/);
 	assert.match(html, /name="email"[^>]*value=""/);
 	assert.match(html, /name="phone"[^>]*value=""/);
+	assert.match(html, /<textarea[^>]*name="message"/);
+	assert.match(html, /0\/300 caratteri/);
+	assert.ok(html.indexOf('name="phone"') < html.indexOf('name="message"'));
 	assert.equal((html.match(/aria-checked="false"/g) ?? []).length, 2);
 	assert.equal((html.match(/<input(?=[^>]*type="checkbox")(?=[^>]*required="")[^>]*>/g) ?? []).length, 2);
 	assert.doesNotMatch(html, /\schecked=""/);
@@ -203,6 +330,12 @@ test("dialog defaults to the main subprofile, blank contacts and two unchecked m
 	const single = render({status: "ready", profiles: [profiles[0]]});
 	assert.match(single, /<button(?=[^>]*disabled="")(?=[^>]*data-slot="select-trigger")[^>]*>/);
 	assert.match(single, /name="profileType" value="giocatore"/);
+});
+
+test("announcement contact dialog offers only official contacts and the title and UUID for copying", () => {
+	const html = dialogFixture()({status: "bacheca"}, {kind: "annuncio", id: targetId});
+	for (const part of ["mailto:info@bachecadilettanti.it", "tel:", "Titolo locale", targetId, "Copia messaggio"]) assert.ok(html.includes(part), part);
+	assert.doesNotMatch(html, /name="email"|<form/);
 });
 
 test("guest dialog explains login and returns to the current details; own targets have no button", () => {
@@ -223,7 +356,7 @@ test("private subprofile identities require ownership and resolve real names and
 			calls.push({table, filters});
 			return {select() {return this;}, is(...args) {filters.push(args); return this;}, eq(...args) {filters.push(args); return this;}, async maybeSingle() {
 				const rows = {
-					profilo: authorized ? {uuid: userId, link_foto_profilo: "/main.webp"} : null,
+					profilo: authorized ? {uuid: userId, link_foto_profilo: "/main.webp", profile_type_state: activeProfileStates(["giocatore", "squadra", "arbitro"])} : null,
 					profilo_giocatore: {id: 1, nome: "Goncalo", cognome: "Ramos"},
 					profilo_squadra: {id: 2, nome_societa: "Squadra Test"},
 					profilo_arbitro: {id: 3, nome: "Ada", cognome: "Rossi"},

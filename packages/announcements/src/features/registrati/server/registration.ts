@@ -7,12 +7,15 @@ import {REGIONI_ITALIANE} from "../../../const/defaultConstants.ts";
 import {allowsForeignProfileRegion, FOREIGN_PROFILE_REGION} from "../../profilo/profile-location-regions.ts";
 import {getRequiredBirthDateError} from "../../profilo/birth-date.ts";
 import {normalizeOptionalTime, parseOptionalMoney} from "../../pubblica-annuncio/publish-field-validation.ts";
-import {isProfileType, MAX_PROFILE_COUNT, type ProfileType,} from "../../profilo/profile-model.ts";
+import {createProfileDrafts, isProfileType, MAX_PROFILE_COUNT, type ProfileType,} from "../../profilo/profile-model.ts";
 import {PROFILE_SOCIAL_PLATFORMS, type ProfileSocialLinks,} from "../../profilo/profile-social-links.ts";
 import {getProfileRequiredFieldErrors} from "../../profilo/profile-required-fields.ts";
 import {UUID_PATTERN} from "../../profilo/team-profile.ts";
 import {
+	isPrimaryRegistrationProfileType,
 	isRegistrableProfileType,
+	PRIMARY_REGISTRATION_PAYLOAD_VERSION,
+	registrationRequiredDraft,
 	type RegistrableProfileType,
 	REGISTRATION_PAYLOAD_VERSION,
 } from "../registration-payload.ts";
@@ -77,7 +80,7 @@ export interface NormalizedRegistrationProfile {
 }
 
 export interface NormalizedRegistrationPayload {
-	version: typeof REGISTRATION_PAYLOAD_VERSION;
+	version: typeof REGISTRATION_PAYLOAD_VERSION | typeof PRIMARY_REGISTRATION_PAYLOAD_VERSION;
 	inviteCode: string | null;
 	selectedProfileTypes: ProfileType[];
 	primaryProfileType: RegistrableProfileType;
@@ -590,9 +593,10 @@ export function parseRegistrationPayload(rawValue: FormDataEntryValue | null): N
 	if (Object.keys(parsed).some((key) => !["version", "inviteCode", "selectedProfileTypes", "primaryProfileType", "profiles", "consents"].includes(key))) {
 		fail("I dati della registrazione non sono validi.", 2);
 	}
-	if (parsed.version !== REGISTRATION_PAYLOAD_VERSION) {
+	if (parsed.version !== REGISTRATION_PAYLOAD_VERSION && parsed.version !== PRIMARY_REGISTRATION_PAYLOAD_VERSION) {
 		fail("Aggiorna la pagina e ripeti la registrazione.", 2);
 	}
+	const primaryOnly = parsed.version === PRIMARY_REGISTRATION_PAYLOAD_VERSION;
 	if (parsed.inviteCode !== null && parsed.inviteCode !== undefined && typeof parsed.inviteCode !== "string") {
 		fail("Il codice invito non è valido.", 1);
 	}
@@ -629,8 +633,8 @@ export function parseRegistrationPayload(rawValue: FormDataEntryValue | null): N
 		fail("Le tipologie di profilo non possono essere duplicate.", 2);
 	}
 	const registrableTypes = selectedProfileTypes.filter(isRegistrableProfileType);
-	if (registrableTypes.length !== selectedProfileTypes.length) {
-		fail("Una delle tipologie selezionate non Ã¨ ancora disponibile.", 2);
+	if (registrableTypes.length !== selectedProfileTypes.length || (primaryOnly && !registrableTypes.every(isPrimaryRegistrationProfileType))) {
+		fail("Una delle tipologie selezionate non è ancora disponibile.", 2);
 	}
 	if (registrableTypes.length === 0) {
 		fail("Seleziona almeno un profilo.", 2);
@@ -640,18 +644,26 @@ export function parseRegistrationPayload(rawValue: FormDataEntryValue | null): N
 	}
 	const primaryProfileType = parsed.primaryProfileType as RegistrableProfileType;
 
-	if (!Array.isArray(parsed.profiles) || parsed.profiles.length !== registrableTypes.length) {
-		fail("Completa i dati di tutti i profili selezionati.", 3, primaryProfileType);
+	const profileCount = primaryOnly ? 1 : registrableTypes.length;
+	if (!Array.isArray(parsed.profiles) || parsed.profiles.length !== profileCount) {
+		fail(primaryOnly ? "Completa i dati del profilo principale." : "Completa i dati di tutti i profili selezionati.", 3, primaryProfileType);
 	}
 	const seenProfiles = new Set<RegistrableProfileType>();
 	const profiles = parsed.profiles.map((entry): NormalizedRegistrationProfile => {
 		if (!isRecord(entry)) fail("I dati di uno dei profili non sono validi.", 3, primaryProfileType);
-		assertExactKeys(entry, ["type", "draft", "locations", "socialLinks"], primaryProfileType);
+		assertExactKeys(entry, primaryOnly ? ["type", "draft", "locations"] : ["type", "draft", "locations", "socialLinks"], primaryProfileType);
 		if (typeof entry.type !== "string" || !isProfileType(entry.type) || !isRegistrableProfileType(entry.type) || !registrableTypes.includes(entry.type) || seenProfiles.has(entry.type)) {
 			fail("I dati di uno dei profili non corrispondono alla selezione.", 3, primaryProfileType);
 		}
 		seenProfiles.add(entry.type);
-		const normalizedDraft = normalizeDraft(entry.type, entry.draft);
+		let draft = entry.draft;
+		if (primaryOnly) {
+			if (entry.type !== primaryProfileType || !isPrimaryRegistrationProfileType(entry.type) || !isRecord(draft)) {
+				fail("I dati devono corrispondere al profilo principale.", 3, primaryProfileType);
+			}
+			draft = {...createProfileDrafts()[entry.type], ...registrationRequiredDraft(entry.type, draft)};
+		}
+		const normalizedDraft = normalizeDraft(entry.type, draft);
 		const normalizedLocations = locations(entry.locations, entry.type);
 		const requiredFieldError = Object.values(
 			getProfileRequiredFieldErrors(entry.type, normalizedDraft, normalizedLocations),
@@ -661,12 +673,12 @@ export function parseRegistrationPayload(rawValue: FormDataEntryValue | null): N
 			type: entry.type,
 			draft: normalizedDraft,
 			locations: normalizedLocations,
-			socialLinks: normalizeSocialLinks(entry.socialLinks, entry.type),
+			socialLinks: normalizeSocialLinks(primaryOnly ? undefined : entry.socialLinks, entry.type),
 		};
 	});
 
 	return {
-		version: REGISTRATION_PAYLOAD_VERSION,
+		version: parsed.version,
 		inviteCode: inviteCode || null,
 		selectedProfileTypes,
 		primaryProfileType,

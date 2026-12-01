@@ -1,5 +1,6 @@
 "use client";
 
+import {isSuspendedProfile} from "@/features/category-availability";
 import {type ChangeEvent, type ReactNode, useEffect, useRef, useState, useTransition} from "react";
 import {useRouter} from "next/navigation";
 import {CameraIcon, ImageUpIcon, LoaderCircleIcon, Trash2Icon} from "lucide-react";
@@ -135,6 +136,13 @@ export default function ProfileImageEditor({
 
 	const displayedImage = previewUrl ?? imageUrl;
 	const canRemoveImage = scope === "main" ? hasCustomImage : Boolean(imageUrl);
+
+	if (isSuspendedProfile(scope)) return (
+		<Avatar className={cn("size-16 text-lg", avatarClassName)}>
+			{imageUrl && <AvatarImage src={imageUrl} alt={alt} />}
+			<AvatarFallback>{fallback}</AvatarFallback>
+		</Avatar>
+	);
 
 	const dialogTriggerTranslation = scope === "main" ? "70%" : "55%";
 

@@ -1,3 +1,7 @@
+import {publicContactProjection} from "@bacheca/announcements/features/annunci/public-contact-text";
+import {loadTeamSponsors} from "@/features/profilo/server/team-sponsors";
+import {teamSponsorImageHref} from "@/features/profilo/team-sponsors";
+import {isSuspendedProfile} from "@/features/category-availability";
 import "server-only";
 import {stateForProfile} from "@bacheca/announcements/features/profilo/profile-state";
 import {publicProfileName} from "@/features/profilo/profile-public-name";
@@ -385,6 +389,7 @@ function splitProfileFields(type: ProfileType, fields: ProfileDetailField[]) {
 }
 
 export async function getProfileDetail(id: string, type: ProfileType): Promise<ProfileDetailResult> {
+	if (isSuspendedProfile(type)) return {status: "not-found"};
 	try {
 		const supabase = createAdminClient();
 		// This client bypasses owner-only RLS. Every select below is an explicit
@@ -439,7 +444,10 @@ export async function getProfileDetail(id: string, type: ProfileType): Promise<P
 		}
 		if (type === "servizi-consulenze" && locationsResult.data?.length === 0) return {status: "not-found"};
 
-		const [similarResult] = await Promise.allSettled([loadRecentSimilarProfiles(supabase, id, type)]);
+		const [[similarResult], sponsorList] = await Promise.all([
+			Promise.allSettled([loadRecentSimilarProfiles(supabase, id, type)]),
+			type === "squadra" ? loadTeamSponsors(supabase, id) : null,
+		]);
 		const similarProfiles = similarResult.status === "fulfilled" ? similarResult.value : [];
 		if (similarResult.status === "rejected") {
 			console.error("[dettagli-profilo] Similar profiles unavailable");
@@ -497,18 +505,22 @@ export async function getProfileDetail(id: string, type: ProfileType): Promise<P
 
 		if (type === "giocatore") {
 			if (!content.player) return {status: "error"};
-			return {status: "ok", profile: {
+			return {status: "ok", profile: publicContactProjection({
 				...common,
 				type,
 				player: {...content.player, career: enrichedExperiences},
 				locations,
-			}};
+			})};
 		}
 
 		const experiences = enrichedExperiences.slice(0, content.experiences?.length ?? 0);
 		const qualifications = enrichedExperiences.slice(content.experiences?.length ?? 0);
-		const profile: ProfileDetail = {...common, type, followerCount, locations, ...splitFields, experiences, qualifications};
-		return {status: "ok", profile};
+		const sponsors = sponsorList?.teamId === String(content.childId) ? sponsorList.items.map(item => ({
+			id: item.id, name: item.name, link: item.link, imageUrl: teamSponsorImageHref(id, item.imageId),
+		})) : [];
+		const profile: ProfileDetail = {...common, type, followerCount, locations, ...splitFields, experiences, qualifications,
+			...(type === "squadra" ? {sponsors} : {})};
+		return {status: "ok", profile: publicContactProjection(profile)};
 	} catch (error) {
 		console.error("[dettagli-profilo] Profile lookup unavailable", {
 			message: error instanceof Error ? error.message : "Unknown error",

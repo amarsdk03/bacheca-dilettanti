@@ -99,7 +99,8 @@ export default function ProfileDetailsOverview({profile, presentation, authentic
 		</Card>;
 	};
 	const renderFooter = () => <>
-		<ProfileEcosystemCard name={presentation.ecosystemName} />
+		{profile.type === "squadra" ? Boolean(profile.sponsors?.length) && <ProfileEcosystemCard name="squadra" sponsors={profile.sponsors} />
+			: <ProfileEcosystemCard name={presentation.ecosystemName} />}
 		<ProfileIdentifier profileId={profile.id} name={presentation.identifierName} />
 	</>;
 	const hasTopCards = Boolean(presentation.sidebarFields?.length);

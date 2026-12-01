@@ -91,6 +91,24 @@ export function createAnnunciFixture() {
     hold(block) { validBlock(block); held.add(block); },
     release(block) { validBlock(block); held.delete(block); for (const send of queues.get(block) ?? []) send(); },
     respond(rpc, input, response, reply) {
+      if (rpc === "admin_distribution_read_v1") {
+        const channel = {id: annunciId(90), name: "Canale di prova", region: null, active: true,
+          version: 1, url: "https://www.whatsapp.com/channel/0029Va123456789012345678"};
+        if (input.p_operation === "choices") {
+          reply(200, [channel]);
+          return true;
+        }
+        if (input.p_operation === "detail") {
+          const item = detail(input.p_query.announcementId);
+          const record = item && {id: annunciId(91), announcementId: item.summary.id, publicationKey: item.summary.id,
+            channelId: channel.id, channelName: channel.name, channelActive: true, title: item.summary.title,
+            text: "Bozza locale\nlegacy@example.test", url: "", templateVersion: "2026-11-v1", sourceHash: null,
+            confirmed: false, manual: false, superseded: false, version: 1, postedAt: null,
+            updatedAt: item.summary.updatedAt, updatedBy: null, state: "draft"};
+          reply(200, item ? {detail: item, record, history: [], sourceHere: false, sourceHash: "a".repeat(64)} : null);
+          return true;
+        }
+      }
       if (rpc === "admin_get_announcement_whatsapp_v1") {
         const item = detail(input.p_id);
         reply(200, item ? {status:"ok", detail:item, export:{text:"",url:"",version:0,templateVersion:"",contentFingerprint:null}} : {status:"not_found"});

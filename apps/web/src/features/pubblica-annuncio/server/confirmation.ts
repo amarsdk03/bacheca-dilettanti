@@ -1,3 +1,4 @@
+import {isSuspendedProfile} from "@/features/category-availability";
 import {experienceTeamReferences, publicTeamExperienceNames} from "@/features/profilo/team-profile";
 import "server-only";
 import {publicProfileName} from "@/features/profilo/profile-public-name";
@@ -177,7 +178,7 @@ export async function loadPublishConfirmation(id: string): Promise<PublishConfir
 		const genericLink = cleanText(links.find(({piattaforma}) => piattaforma === "link_annuncio")?.sublink);
 		const media = records(row.media_annuncio).find(({formato_media}) => typeof formato_media === "string" && formato_media.startsWith("image/"));
 		const imagePath = cleanText(media?.link_media);
-		const imageUrl = imagePath ? `/api/metadata/annuncio-immagine?id=${encodeURIComponent(id)}` : null;
+		const imageUrl = imagePath ? `/api/metadata/annuncio-immagine?id=${encodeURIComponent(id)}&owner=1` : null;
 
 		const authorSummary = await loadAuthorSummary(String(data.autore_annuncio), type).catch(error => {
 			console.error("[publish-confirmation] Author summary lookup failed", {cause: error instanceof Error ? error.name : "unknown"});
@@ -246,8 +247,8 @@ export async function loadPublishConfirmation(id: string): Promise<PublishConfir
 			status: "ok",
 			preview,
 			suggestions,
-			awaitingPayment: data.stato_annuncio === "in_attesa_pagamento",
-			isListed: isAnnouncementListed(data.stato_annuncio, data.nascosto, data.privato),
+			awaitingPayment: !isSuspendedProfile(option.profileType) && data.stato_annuncio === "in_attesa_pagamento",
+			isListed: !isSuspendedProfile(option.profileType) && isAnnouncementListed(data.stato_annuncio, data.nascosto, data.privato),
 		};
 	} catch (error) {
 		console.error("[publish-confirmation] Unexpected query failure", {cause: error instanceof Error ? error.name : "unknown"});

@@ -1,3 +1,4 @@
+import {scopedProfileImageUrl} from "@/features/profilo/profile-image";
 import "server-only";
 
 import {cache} from "react";
@@ -97,14 +98,14 @@ export const getAuthenticatedViewer = cache(async (): Promise<AuthenticatedViewe
 	if (publicUser?.utente_uuid) {
 		const {data: profile, error: profileError} = await supabase
 			.from("profilo")
-			.select("link_foto_profilo")
+			.select("uuid, link_foto_profilo")
 			.eq("uuid_utente", publicUser.utente_uuid)
 			.eq("nascosto", false)
 			.maybeSingle();
 		if (profileError) {
 			console.error("[auth] Profile avatar lookup failed", {code: profileError.code});
 		} else {
-			profileAvatarUrl = profile?.link_foto_profilo?.trim() || null;
+			profileAvatarUrl = profile ? scopedProfileImageUrl(profile.uuid, "main", profile.link_foto_profilo?.trim() || null) : null;
 		}
 	}
 

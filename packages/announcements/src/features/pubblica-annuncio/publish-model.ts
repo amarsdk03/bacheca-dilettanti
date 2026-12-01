@@ -175,6 +175,7 @@ export function isPublishVisibility(value: unknown): value is PublishVisibility 
 }
 
 export interface PublishAnnouncementPayload {
+	saveContacts?: boolean;
 	version: typeof PUBLISH_PAYLOAD_VERSION;
 	submissionId: string;
 	visibility: PublishVisibility;
@@ -271,6 +272,7 @@ export function announcementRegionsAllowed(locations: readonly ProfileLocationDr
 export type AnnouncementValidationErrors = Partial<Record<AnnouncementValidationField, string>>;
 
 export interface PublishProfileContext {
+	contactDefaults?: Partial<Record<ProfileType, AnnouncementContacts>>;
 	profileId: string;
 	enabledProfileTypes: ProfileType[];
 	authorizedRestrictedProfileTypes: Array<"servizi-consulenze" | "creators">;
@@ -460,9 +462,20 @@ export function getAnnouncementValidationMessage(
 	contacts: AnnouncementContacts,
 	extras: AnnouncementExtras = {genericLink: ""},
 	title = "",
-	registered = false,
 ): string | null {
-	return Object.values(getAnnouncementValidationErrors(type, teamSubtype, drafts, locations, contacts, extras, title, registered))[0] ?? null;
+	return Object.values(getAnnouncementValidationErrors(type, teamSubtype, drafts, locations, contacts, extras, title))[0] ?? null;
+}
+
+export function getContactErrors(contacts: AnnouncementContacts): AnnouncementValidationErrors {
+	const errors: AnnouncementValidationErrors = {};
+	const email = contacts.email.trim();
+	const phone = contacts.phone.trim();
+	if (!email && !phone) errors.contacts = "Inserisci almeno un contatto tra email e telefono.";
+	if (email && (email.length > 254 || !EMAIL_PATTERN.test(email))) errors.email = "Inserisci un indirizzo email valido.";
+	if (phone && !isValidPhone(phone)) errors.phone = "Inserisci un numero di telefono valido.";
+	if ((contacts.contactRole?.trim().length ?? 0) > 120) errors.contactRole = "Il referente può contenere al massimo 120 caratteri.";
+	if (contacts.contactRole?.trim() && !email && !phone) errors.contactRole = "Inserisci almeno un recapito per indicare un referente o un ruolo.";
+	return errors;
 }
 
 export function getAnnouncementValidationErrors(
@@ -473,17 +486,10 @@ export function getAnnouncementValidationErrors(
 	contacts: AnnouncementContacts,
 	extras: AnnouncementExtras = {genericLink: ""},
 	title = "",
-	registered = false,
 ): AnnouncementValidationErrors {
 	const errors: AnnouncementValidationErrors = {};
 	if (title.trim().length > 50) errors.title = "Il titolo può contenere al massimo 50 caratteri.";
-	const email = contacts.email.trim();
-	const phone = contacts.phone.trim();
-	if (!registered && !email && !phone) errors.contacts = "Inserisci almeno un contatto tra email e telefono.";
-	if (email && (email.length > 254 || !EMAIL_PATTERN.test(email))) errors.email = "Inserisci un indirizzo email valido.";
-	if (phone && !isValidPhone(phone)) errors.phone = "Inserisci un numero di telefono valido.";
-	if ((contacts.contactRole?.trim().length ?? 0) > 120) errors.contactRole = "Il referente può contenere al massimo 120 caratteri.";
-	if (contacts.contactRole?.trim() && !email && !phone) errors.contactRole = "Inserisci almeno un recapito per indicare un referente o un ruolo.";
+	Object.assign(errors, getContactErrors(contacts));
 	if (!(type === "squadra" && teamSubtype === "cerca-sponsor") && locations.length === 0) errors.locations = "Seleziona almeno una località per l’annuncio.";
 	if (!isLinkAnnuncioValid(extras.genericLink)) errors.genericLink = "Inserisci un link completo che inizi con http:// o https://.";
 

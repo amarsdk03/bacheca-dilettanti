@@ -2,7 +2,7 @@
 
 import {type ReactNode, useLayoutEffect, useRef, useSyncExternalStore} from "react";
 import {usePathname} from "next/navigation";
-import {useAnimate, useReducedMotion} from "motion/react";
+import {animate, useReducedMotion} from "motion/react";
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 function subscribeReducedMotion(onChange: () => void) {
@@ -16,7 +16,7 @@ const getServerReducedMotion = () => null;
 export function DashboardPageTransition({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const previousPath = useRef(pathname);
-  const [scope, animate] = useAnimate<HTMLDivElement>();
+  const scope = useRef<HTMLDivElement>(null);
   const initialReducedMotion = useReducedMotion();
   const liveReducedMotion = useSyncExternalStore<boolean | null>(subscribeReducedMotion, getReducedMotion, getServerReducedMotion);
   const reducedMotion = liveReducedMotion ?? initialReducedMotion ?? true;
@@ -33,7 +33,7 @@ export function DashboardPageTransition({ children }: { children: ReactNode }) {
       controls.stop();
       element.style.opacity = "1";
     };
-  }, [animate, pathname, reducedMotion, scope]);
+  }, [pathname, reducedMotion]);
 
   return <div ref={scope} id="dashboard-content" tabIndex={-1} className="admin-content">{children}</div>;
 }

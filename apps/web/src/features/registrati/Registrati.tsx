@@ -1,5 +1,6 @@
 "use client";
 
+import {isSuspendedProfile} from "@/features/category-availability";
 import {type SubmitEvent, useActionState, useRef, useState} from "react";
 import {useFormStatus} from "react-dom";
 import Link from "next/link";
@@ -56,13 +57,13 @@ import {
 	type ProfileLocationDraft,
 	type ProfileType,
 } from "@/features/profilo/profile-model";
-import {createProfileSocialLinks, type ProfileSocialPlatform,} from "@/features/profilo/profile-social-links";
 import ComingSoonBadge from "@/features/profilo/ComingSoonBadge";
 import {type AuthActionState, type AuthFieldErrors, INITIAL_AUTH_STATE} from "@/features/auth/types";
 import {hasFieldErrors, validateRegistration} from "@/features/auth/validation";
 import {RequiredMark} from "@/features/pubblica-annuncio/components/InputFields/FieldRequirementIndicator";
 import {
-	createRegistrationPayload,
+	createPrimaryRegistrationPayload,
+	isPrimaryRegistrationProfileType,
 	isRegistrableProfileType,
 	type RegistrableProfileType,
 } from "@/features/registrati/registration-payload";
@@ -189,10 +190,8 @@ export default function Registrati({nextPath, existingSessionEmail, initialInvit
 	const [primaryProfileType, setPrimaryProfileType] = useState<ProfileType | "">("");
 	const [profileDrafts, setProfileDrafts] = useState(createProfileDrafts);
 	const [profileLocations, setProfileLocations] = useState(createProfileLocations);
-	const [profileSocialLinks, setProfileSocialLinks] = useState(createProfileSocialLinks);
 	const [profileSelectionError, setProfileSelectionError] = useState<string>();
 	const [showPrimaryProfileError, setShowPrimaryProfileError] = useState(false);
-	const [profileDetailIndex, setProfileDetailIndex] = useState(0);
 	const [profileValidationVisible, setProfileValidationVisible] = useState<Partial<Record<RegistrableProfileType, boolean>>>({});
 	const [handledServerError, setHandledServerError] = useState<AuthActionState | null>(null);
 	const [pendingSignupEmail, setPendingSignupEmail] = useState<string | null>(null);
@@ -206,23 +205,12 @@ export default function Registrati({nextPath, existingSessionEmail, initialInvit
 		.map((option) => option.value)
 		.filter((type) => selectedProfileTypes.includes(type));
 	const registrableProfileTypes = selectedProfilesInCatalogOrder.filter(isRegistrableProfileType);
-	const resolvedPrimaryProfileType = primaryProfileType && isRegistrableProfileType(primaryProfileType)
+	const currentProfileType = isPrimaryRegistrationProfileType(primaryProfileType) && registrableProfileTypes.includes(primaryProfileType)
 		? primaryProfileType
 		: null;
-	const orderedSelectedProfileTypes = resolvedPrimaryProfileType
-		? [resolvedPrimaryProfileType, ...registrableProfileTypes.filter((type) => type !== resolvedPrimaryProfileType)]
-		: registrableProfileTypes;
+	const currentProfile = PROFILE_OPTIONS.find(option => option.value === currentProfileType);
 	const hasUnhandledServerError = state.status === "error" && state !== handledServerError;
 	const visibleStep = hasUnhandledServerError ? state.step ?? 1 : step;
-	const serverProfileDetailIndex = state.profileType && isRegistrableProfileType(state.profileType)
-		? orderedSelectedProfileTypes.indexOf(state.profileType)
-		: -1;
-	const visibleProfileDetailIndex = hasUnhandledServerError && visibleStep === 3 && serverProfileDetailIndex >= 0
-		? serverProfileDetailIndex
-		: profileDetailIndex;
-	const currentProfileType = orderedSelectedProfileTypes[visibleProfileDetailIndex];
-	const currentProfile = PROFILE_OPTIONS.find((option) => option.value === currentProfileType);
-	const isLastProfileDetail = visibleProfileDetailIndex === orderedSelectedProfileTypes.length - 1;
 	const fieldErrors = {
 		...(hasUnhandledServerError ? state.fieldErrors : {}),
 		...clientFieldErrors,
@@ -239,12 +227,11 @@ export default function Registrati({nextPath, existingSessionEmail, initialInvit
 	const serverRequiresEmailRecovery = hasUnhandledServerError && state.reason === "email_verification_required";
 	const emailAlreadyRegistered = registeredEmail || (hasUnhandledServerError && state.reason === "already_registered");
 	const emailLocked = Boolean(verifiedSessionEmail);
-	const registrationPayload = createRegistrationPayload(
+	const registrationPayload = createPrimaryRegistrationPayload(
 		selectedProfilesInCatalogOrder,
 		primaryProfileType,
 		profileDrafts,
 		profileLocations,
-		profileSocialLinks,
 		legalAccepted,
 		newsletterSubscribed,
 		account.inviteCode,
@@ -258,7 +245,6 @@ export default function Registrati({nextPath, existingSessionEmail, initialInvit
 		if (!hasUnhandledServerError) return;
 		setHandledServerError(state);
 		setStep(visibleStep);
-		if (visibleStep === 3) setProfileDetailIndex(visibleProfileDetailIndex);
 	};
 
 	const updateAccount = (field: keyof AccountDraft, value: string) => {
@@ -462,7 +448,6 @@ export default function Registrati({nextPath, existingSessionEmail, initialInvit
 
 		setProfileSelectionError(undefined);
 		setShowPrimaryProfileError(false);
-		setProfileDetailIndex(0);
 		setStep(3);
 		scrollToHeader();
 	};
@@ -483,39 +468,8 @@ export default function Registrati({nextPath, existingSessionEmail, initialInvit
 		setProfileLocations((previous) => ({...previous, [type]: locations}));
 	};
 
-	const updateProfileSocialLinks = (type: ProfileType, platform: ProfileSocialPlatform, value: string) => {
-		acknowledgeServerError();
-		setProfileSocialLinks((previous) => ({
-			...previous,
-			[type]: {...previous[type], [platform]: value},
-		}));
-	};
-
-	const continueFromProfileDetails = () => {
-		if (!currentProfileType) return;
-		acknowledgeServerError();
-		const validationErrors = getProfileRequiredFieldErrors(
-			currentProfileType,
-			profileDrafts[currentProfileType],
-			profileLocations[currentProfileType],
-		);
-		setProfileValidationVisible((previous) => ({...previous, [currentProfileType]: true}));
-		if (Object.keys(validationErrors).length > 0) {
-			scrollToHeader();
-			return;
-		}
-		setProfileDetailIndex(visibleProfileDetailIndex + 1);
-		scrollToHeader();
-	};
-
 	const goBack = () => {
 		acknowledgeServerError();
-		if (visibleStep === 3 && visibleProfileDetailIndex > 0) {
-			setStep(3);
-			setProfileDetailIndex(visibleProfileDetailIndex - 1);
-			return;
-		}
-
 		setStep(visibleStep === 3 ? 2 : 1);
 		scrollToHeader();
 	};
@@ -559,15 +513,13 @@ export default function Registrati({nextPath, existingSessionEmail, initialInvit
 			return;
 		}
 
-		const invalidProfileIndex = orderedSelectedProfileTypes.findIndex((type) => (
-			Object.keys(getProfileRequiredFieldErrors(type, profileDrafts[type], profileLocations[type])).length > 0
-		));
-		if (invalidProfileIndex >= 0) {
+		const errors = getProfileRequiredFieldErrors(
+			primaryProfileType, profileDrafts[primaryProfileType], profileLocations[primaryProfileType],
+		);
+		if (Object.keys(errors).length > 0) {
 			event.preventDefault();
-			const invalidProfileType = orderedSelectedProfileTypes[invalidProfileIndex];
-			setProfileValidationVisible((previous) => ({...previous, [invalidProfileType]: true}));
+			setProfileValidationVisible(previous => ({...previous, [primaryProfileType]: true}));
 			setStep(3);
-			setProfileDetailIndex(invalidProfileIndex);
 			scrollToHeader();
 			return;
 		}
@@ -576,7 +528,6 @@ export default function Registrati({nextPath, existingSessionEmail, initialInvit
 			event.preventDefault();
 			setLegalConsentError("Per creare l’account devi accettare Termini di servizio, Privacy policy e Cookie policy.");
 			setStep(3);
-			setProfileDetailIndex(orderedSelectedProfileTypes.length - 1);
 			scrollToHeader();
 			return;
 		}
@@ -623,11 +574,6 @@ export default function Registrati({nextPath, existingSessionEmail, initialInvit
 			>
 								<RegistrationProgress step={visibleStep} />
 								<div className="flex flex-col gap-1 text-center mb-4">
-									{visibleStep === 3 && currentProfileType && (
-										<div className="flex justify-center gap-2 mb-2">
-										<Badge variant="secondary">Profilo {visibleProfileDetailIndex + 1} di {orderedSelectedProfileTypes.length}</Badge>
-										</div>
-									)}
 					<CardTitle>
 						<h1 className="text-2xl font-medium">{title}</h1>
 					</CardTitle>
@@ -771,10 +717,10 @@ export default function Registrati({nextPath, existingSessionEmail, initialInvit
 									<FieldGroup spacing="sections">
 										<FieldSet>
 											<FieldLegend variant="label">Seleziona i tuoi profili <RequiredMark /></FieldLegend>
-											<FieldDescription>Puoi scegliere fino a un massimo di {MAX_PROFILE_COUNT} tipologie, che potrai modificare in seguito.</FieldDescription>
+											<FieldDescription>Scegli fino a {MAX_PROFILE_COUNT} tipologie. Completa ora il profilo principale e aggiungi gli altri dalla tua area personale.</FieldDescription>
 											<Badge variant="secondary" className="w-fit">{selectedProfileTypes.length} di {MAX_PROFILE_COUNT} selezionati</Badge>
 											<FieldGroup data-slot="checkbox-group" className="grid gap-3 sm:grid-cols-2">
-												{PROFILE_OPTIONS.map(({value, label, description: optionDescription, icon: Icon}) => {
+												{PROFILE_OPTIONS.filter(option => !isSuspendedProfile(option.value)).map(({value, label, description: optionDescription, icon: Icon}) => {
 													const checked = selectedProfileTypes.includes(value);
 												const comingSoon = isComingSoonProfileType(value);
 												const restricted = isRestrictedProfileType(value);
@@ -853,72 +799,69 @@ export default function Registrati({nextPath, existingSessionEmail, initialInvit
 											locations={profileLocations}
 											onChange={updateProfileDraft}
 											onLocationsChange={updateProfileLocations}
-											socialLinks={profileSocialLinks[currentProfileType]}
-											onSocialLinksChange={(platform, value) => updateProfileSocialLinks(currentProfileType, platform, value)}
+											mode="registration"
 											errors={currentProfileErrors}
 										/>
-										{isLastProfileDetail && (
-											<FieldSet>
-												<FieldLegend variant="label" className={"text-base"}>
-													<span className={"text-base"}>
-													Consensi e comunicazioni:
-													</span>
-												</FieldLegend>
-												<FieldGroup className="gap-3 mt-1">
-													<Field orientation="horizontal" data-invalid={Boolean(legalConsentError)}>
-														<Checkbox
-															id="registration-legal-consent"
-															checked={legalAccepted}
-															onCheckedChange={(checked) => {
-																setLegalAccepted(Boolean(checked));
-																setLegalConsentError(undefined);
-															}}
-															required
-															aria-required="true"
-															aria-invalid={Boolean(legalConsentError)}
-														/>
-														<FieldContent>
-															<FieldLabel htmlFor="registration-legal-consent" className="inline font-normal">
-																Confermo di aver letto e accettato i{" "}
-																<Link
-																	href="/termini-di-servizio"
-																	target="_blank"
-																	rel="noopener noreferrer"
-																	className="font-medium text-brand-indigo underline underline-offset-2 transition-all duration-200 hover:text-violet-800 hover:underline-offset-4"
-																>
-																	Termini di servizio
-																</Link>, la{" "}
-																<Link
-																	href="/privacy-policy"
-																	target="_blank"
-																	rel="noopener noreferrer"
-																	className="font-medium text-brand-indigo underline underline-offset-2 transition-all duration-200 hover:text-violet-800 hover:underline-offset-4"
-																>
-																	Privacy policy
-																</Link> e la{" "}
-																<Link
-																	href="/cookie-policy"
-																	target="_blank"
-																	rel="noopener noreferrer"
-																	className="font-medium text-brand-indigo underline underline-offset-2 transition-all duration-200 hover:text-violet-800 hover:underline-offset-4"
-																>
-																	Cookie policy
-																</Link>.{" "}
-																<RequiredMark />
-															</FieldLabel>
-															{legalConsentError && <FieldError>{legalConsentError}</FieldError>}
-														</FieldContent>
-													</Field>
-													<Field orientation="horizontal">
-														<Checkbox id="registration-newsletter" checked={newsletterSubscribed} onCheckedChange={(checked) => setNewsletterSubscribed(Boolean(checked))} />
-														<FieldContent>
-																	<FieldLabel htmlFor="registration-newsletter" className="font-normal">Desidero ricevere notizie, newsletter e comunicazioni promozionali da Bacheca Dilettanti.</FieldLabel>
-															<FieldDescription>Puoi modificare questa scelta in qualsiasi momento dalle impostazioni del profilo.</FieldDescription>
-														</FieldContent>
-													</Field>
-												</FieldGroup>
-											</FieldSet>
-										)}
+										<FieldSet>
+											<FieldLegend variant="label" className={"text-base"}>
+												<span className={"text-base"}>
+												Consensi e comunicazioni:
+												</span>
+											</FieldLegend>
+											<FieldGroup className="gap-3 mt-1">
+												<Field orientation="horizontal" data-invalid={Boolean(legalConsentError)}>
+													<Checkbox
+														id="registration-legal-consent"
+														checked={legalAccepted}
+														onCheckedChange={(checked) => {
+															setLegalAccepted(Boolean(checked));
+															setLegalConsentError(undefined);
+														}}
+														required
+														aria-required="true"
+														aria-invalid={Boolean(legalConsentError)}
+													/>
+													<FieldContent>
+														<FieldLabel htmlFor="registration-legal-consent" className="inline font-normal">
+															Confermo di aver letto e accettato i{" "}
+															<Link
+																href="/termini-di-servizio"
+																target="_blank"
+																rel="noopener noreferrer"
+																className="font-medium text-brand-indigo underline underline-offset-2 transition-all duration-200 hover:text-violet-800 hover:underline-offset-4"
+															>
+																Termini di servizio
+															</Link>, la{" "}
+															<Link
+																href="/privacy-policy"
+																target="_blank"
+																rel="noopener noreferrer"
+																className="font-medium text-brand-indigo underline underline-offset-2 transition-all duration-200 hover:text-violet-800 hover:underline-offset-4"
+															>
+																Privacy policy
+															</Link> e la{" "}
+															<Link
+																href="/cookie-policy"
+																target="_blank"
+																rel="noopener noreferrer"
+																className="font-medium text-brand-indigo underline underline-offset-2 transition-all duration-200 hover:text-violet-800 hover:underline-offset-4"
+															>
+																Cookie policy
+															</Link>.{" "}
+															<RequiredMark />
+														</FieldLabel>
+														{legalConsentError && <FieldError>{legalConsentError}</FieldError>}
+													</FieldContent>
+												</Field>
+												<Field orientation="horizontal">
+													<Checkbox id="registration-newsletter" checked={newsletterSubscribed} onCheckedChange={(checked) => setNewsletterSubscribed(Boolean(checked))} />
+													<FieldContent>
+																<FieldLabel htmlFor="registration-newsletter" className="font-normal">Desidero ricevere notizie, newsletter e comunicazioni promozionali da Bacheca Dilettanti.</FieldLabel>
+														<FieldDescription>Puoi modificare questa scelta in qualsiasi momento dalle impostazioni del profilo.</FieldDescription>
+													</FieldContent>
+												</Field>
+											</FieldGroup>
+										</FieldSet>
 									</FieldGroup>
 								)}
 			</CardContent>
@@ -943,13 +886,7 @@ export default function Registrati({nextPath, existingSessionEmail, initialInvit
 										<ArrowRightIcon data-icon="inline-end" />
 									</Button>
 								)}
-								{visibleStep === 3 && !isLastProfileDetail && (
-									<Button type="button" size="lg" onClick={continueFromProfileDetails}>
-										Continua
-										<ArrowRightIcon data-icon="inline-end" />
-									</Button>
-								)}
-				{visibleStep === 3 && isLastProfileDetail && <SubmitButton consentAccepted={legalAccepted} />}
+				{visibleStep === 3 && <SubmitButton consentAccepted={legalAccepted} />}
 			</CardFooter>
 		</form>
 	);

@@ -337,7 +337,7 @@ export default function ConfermaInvioAnnuncio({
 					<FieldSet className="mt-4">
 						<FieldLegend>Verifica indirizzo email</FieldLegend>
 						<FieldDescription className={"pt-1"}>
-							L’indirizzo è precompilato dal contatto pubblico, ma puoi modificarlo. Verrà usato soltanto per la verifica e non sostituirà il contatto mostrato nell’annuncio.
+							Se hai inserito un’email nei recapiti privati, la trovi già qui. Puoi scegliere un altro indirizzo per ricevere il codice di verifica.
 						</FieldDescription>
 						<FieldGroup>
 							<Field data-invalid={Boolean(displayedEmailError || registeredEmail)}>

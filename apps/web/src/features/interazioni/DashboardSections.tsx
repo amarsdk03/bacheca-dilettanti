@@ -12,6 +12,7 @@ import {Card, CardDescription, CardFooter, CardHeader, CardTitle} from "@/compon
 import {Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from "@/components/ui/empty";
 import {Tabs, TabsContent, TabsList, TabsTrigger} from "@/components/ui/tabs";
 import AnnouncementCard from "@/features/annunci/components/cards/AnnouncementCard";
+import {AnnouncementCardActionsProvider} from "@/features/annunci/components/cards/AnnouncementCardActions";
 import InteractionButton from "@/features/interazioni/InteractionButton";
 import {
 	type DashboardInteractions,
@@ -123,18 +124,20 @@ export function SavedAnnouncementsSection({list}: {list: DashboardInteractions["
 					<EmptyContent><Button render={<Link href="/annunci" />} nativeButton={false} variant="outline">Esplora gli annunci</Button></EmptyContent>
 				</Empty>
 			) : (
-				<div className="grid gap-6 lg:grid-cols-2">
-					{list.items.map(({announcement, savedAt}) => (
-						<div key={announcement.id} className="profile-dashboard-saved-card flex min-w-0 flex-col gap-3">
-							<div className="flex-1"><AnnouncementCard announcement={announcement} /></div>
-							<div className="flex flex-wrap items-center justify-between gap-2 px-1">
-								<time dateTime={savedAt} className="text-xs text-muted-foreground">Salvato il {formatSavedDate(savedAt)}</time>
-								<InteractionButton target={{kind: "annuncio", id: announcement.id}} state={{status: "ready", active: true}}
-									href="/il-tuo-profilo?sezione=salvati" showLabel />
+				<AnnouncementCardActionsProvider ids={list.items.map(item => item.announcement.id)}>
+					<div className="grid gap-6 lg:grid-cols-2">
+						{list.items.map(({announcement, savedAt}) => (
+							<div key={announcement.id} className="profile-dashboard-saved-card flex min-w-0 flex-col gap-3">
+								<div className="flex-1"><AnnouncementCard announcement={announcement} /></div>
+								<div className="flex flex-wrap items-center justify-between gap-2 px-1">
+									<time dateTime={savedAt} className="text-xs text-muted-foreground">Salvato il {formatSavedDate(savedAt)}</time>
+									<InteractionButton target={{kind: "annuncio", id: announcement.id}} state={{status: "ready", active: true}}
+										href="/il-tuo-profilo?sezione=salvati" showLabel />
+								</div>
 							</div>
-						</div>
-					))}
-				</div>
+						))}
+					</div>
+				</AnnouncementCardActionsProvider>
 			)}
 		</section>
 	);

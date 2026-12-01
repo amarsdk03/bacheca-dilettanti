@@ -1,6 +1,6 @@
 "use client";
 
-import {createContext, type FormEvent, type ReactNode, useContext, useId, useRef, useState} from "react";
+import {createContext, type FormEvent, type ReactNode, type RefObject, useContext, useId, useRef, useState} from "react";
 import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {LoaderCircleIcon, MessageCircleMore} from "lucide-react";
@@ -28,57 +28,78 @@ import {
 	FieldSet
 } from "@/components/ui/field";
 import {Input} from "@/components/ui/input";
+import {Textarea} from "@/components/ui/textarea";
 import SubprofileSelect from "@/features/profilo/SubprofileSelect";
 import type {ProfileType} from "@/features/profilo/profile-model";
 import {toast} from "@/components/ui/toast";
 import {
+	INTEREST_MESSAGE_LIMIT,
+	INTEREST_MESSAGE_LIMIT_ERROR,
 	INTEREST_OWNERSHIP_CONSENT,
 	INTEREST_SHARING_CONSENT,
 	type InterestContext,
 	type InterestField,
 	type InterestResult,
 	type InterestTarget,
+	interestMessageLength,
 	validateInterestForm
 } from "./interest-model";
 import {submitInterest} from "./server/actions";
 
-const InterestAvailabilityContext = createContext(false);
+import {CONTACT_EMAIL, CONTACT_PHONE} from "@/const/contactConstants";
 
-export function InterestDialogTrigger({inline = false}: {inline?: boolean}) {
-	const available = useContext(InterestAvailabilityContext);
-	if (!available) return inline ? <span>Manifesta interesse</span> : null;
-	return (
+const InterestAvailabilityContext = createContext<string | null>(null);
+
+export function InterestDialogTrigger({inline = false, section = false}: {inline?: boolean; section?: boolean}) {
+	const label = useContext(InterestAvailabilityContext);
+	if (!label) return inline ? <span>Manifesta interesse</span> : null;
+	const trigger = (
 		<AlertDialogTrigger render={<Button type="button" variant={inline ? "link" : "default"} className={inline ? "h-auto p-0 align-baseline [font-size:inherit]" : "min-h-11 gap-2 px-4"} />}>
-			{!inline && <MessageCircleMore className="ms-1.5" data-icon="inline-start" aria-hidden="true" />}Manifesta interesse
+			{!inline && <MessageCircleMore className="ms-1.5" data-icon="inline-start" aria-hidden="true" />}{label}
 		</AlertDialogTrigger>
 	);
+	return section ? (
+		<section aria-label="Contatta" className="grid gap-3 rounded-xl border bg-card p-4">
+			<h2 className="font-home-display text-xl uppercase">Contatta</h2>
+			{trigger}
+		</section>
+	) : trigger;
 }
 
-export function InterestDialogProvider({target, context, href, children}: {target: InterestTarget; context: InterestContext; href: string; children: ReactNode}) {
+export function InterestDialogProvider({target, context, href, children, title, initiallyOpen = false, returnFocus, onDismiss}: {
+	title?: string; target: InterestTarget; context: InterestContext; href: string; children?: ReactNode;
+	initiallyOpen?: boolean; returnFocus?: RefObject<HTMLElement | null>; onDismiss?: () => void;
+}) {
 	const id = useId();
 	const router = useRouter();
-	const [open, setOpen] = useState(false);
+	const [open, setOpen] = useState(initiallyOpen);
 	const [pending, setPending] = useState(false);
 	const inFlight = useRef(false);
 	const profiles = context.status === "ready" ? context.profiles : [];
 	const defaultProfile = profiles.find((profile) => profile.isPrimary)?.type ?? profiles[0]?.type ?? "";
 	const [profileType, setProfileType] = useState<ProfileType | "">(defaultProfile);
-	const [email, setEmail] = useState("");
-	const [phone, setPhone] = useState("");
+	const defaults = profiles.find(profile => profile.type === defaultProfile)?.contacts;
+	const [email, setEmail] = useState(defaults?.email ?? "");
+	const [phone, setPhone] = useState(defaults?.phone ?? "");
+	const [message, setMessage] = useState("");
 	const [ownershipConsent, setOwnershipConsent] = useState(false);
 	const [sharingConsent, setSharingConsent] = useState(false);
 	const [result, setResult] = useState<InterestResult | null>(null);
 	const status = result?.status === "guest" || result?.status === "registration-required" ? result.status : context.status;
 	const errors: Partial<Record<InterestField, string>> = result?.status === "error" ? result.fieldErrors ?? {} : {};
+	const messageLength = interestMessageLength(message);
+	const messageError = messageLength > INTEREST_MESSAGE_LIMIT ? INTEREST_MESSAGE_LIMIT_ERROR : errors.message;
 	const inputId = (name: string) => `${id}-${name}`;
+	const onOpenChangeComplete = (isOpen: boolean) => {if (!isOpen) onDismiss?.();};
 
 	function changeOpen(next: boolean) {
 		if (inFlight.current) return;
 		setOpen(next);
 		if (next) {
 			setProfileType(defaultProfile);
-			setEmail("");
-			setPhone("");
+			setEmail(defaults?.email ?? "");
+			setPhone(defaults?.phone ?? "");
+			setMessage("");
 			setOwnershipConsent(false);
 			setSharingConsent(false);
 			setResult(null);
@@ -102,7 +123,9 @@ export function InterestDialogProvider({target, context, href, children}: {targe
 			setResult(response);
 			if (response.status === "success") {
 				setOpen(false);
-				toast.add({type: "success", title: "Manifestazione di interesse inviata"});
+				toast.add({type: "success", title: response.awaitingModeration
+					? "Manifestazione in attesa di approvazione"
+					: "Manifestazione di interesse inviata"});
 			}
 		} catch {
 			setResult({status: "error", message: "Non è stato possibile inviare la manifestazione di interesse. Riprova tra poco."});
@@ -112,11 +135,27 @@ export function InterestDialogProvider({target, context, href, children}: {targe
 		}
 	}
 
-	if (context.status === "unavailable") return <InterestAvailabilityContext.Provider value={false}>{children}</InterestAvailabilityContext.Provider>;
+	if (context.status === "unavailable") return <InterestAvailabilityContext.Provider value={null}>{children}</InterestAvailabilityContext.Provider>;
+	if (context.status === "bacheca" && target.kind === "annuncio") {
+		const message = `Buongiorno, vorrei informazioni sull’annuncio “${title ?? ""}” (UUID ${target.id}).`;
+		return <InterestAvailabilityContext.Provider value="Contatti per questo annuncio">
+			<AlertDialog open={open} onOpenChange={changeOpen} onOpenChangeComplete={onOpenChangeComplete}>{children}<AlertDialogContent finalFocus={returnFocus}>
+				<AlertDialogHeader><AlertDialogTitle>Contatti per questo annuncio</AlertDialogTitle>
+				<AlertDialogDescription>Contatta Bacheca Dilettanti indicando il titolo e il codice dell’annuncio.</AlertDialogDescription></AlertDialogHeader>
+				<a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+				<a href={`tel:${CONTACT_PHONE}`}>{CONTACT_PHONE}</a>
+				<p>{message}</p>
+				<AlertDialogFooter><AlertDialogCancel>Chiudi</AlertDialogCancel><Button onClick={async () => {
+					try { await navigator.clipboard.writeText(message); toast.add({type: "success", title: "Messaggio copiato"}); }
+					catch { toast.add({type: "error", title: "Seleziona e copia il messaggio mostrato"}); }
+				}}>Copia messaggio</Button></AlertDialogFooter>
+			</AlertDialogContent></AlertDialog>
+		</InterestAvailabilityContext.Provider>;
+	}
 	const dialog = (
-		<AlertDialog open={open} onOpenChange={changeOpen}>
+		<AlertDialog open={open} onOpenChange={changeOpen} onOpenChangeComplete={onOpenChangeComplete}>
 			{children}
-			<AlertDialogContent size="lg" className="max-h-[calc(100dvh-2rem)] overflow-y-auto data-[size=lg]:sm:max-w-lg data-[size=lg]:lg:max-w-lg">
+			<AlertDialogContent finalFocus={returnFocus} size="lg" className="max-h-[calc(100dvh-2rem)] overflow-y-auto data-[size=lg]:sm:max-w-lg data-[size=lg]:lg:max-w-lg">
 				<AlertDialogHeader>
 					<AlertDialogTitle>Manifesta interesse</AlertDialogTitle>
 					<AlertDialogDescription>{status === "guest" ? "Accedi per manifestare il tuo interesse!" : "Scegli il tuo profilo e il contatto da condividere con il destinatario."}</AlertDialogDescription>
@@ -127,7 +166,13 @@ export function InterestDialogProvider({target, context, href, children}: {targe
 							<Field data-disabled={pending || profiles.length === 1} data-invalid={Boolean(errors.profileType)}>
 								<FieldLabel htmlFor={inputId("profile")}>Con quale profilo vuoi manifestare interesse?</FieldLabel>
 								<input type="hidden" name="profileType" value={profileType} />
-								<SubprofileSelect profiles={profiles} value={profileType} onValueChange={(value) => setProfileType(value ?? "")}
+								<SubprofileSelect profiles={profiles} value={profileType} onValueChange={value => {
+                                    const next = profiles.find(profile => profile.type === value)?.contacts;
+                                    setProfileType(value ?? "");
+                                    setEmail(next?.email ?? "");
+                                    setPhone(next?.phone ?? "");
+                                    setResult(null);
+                                }}
 									disabled={pending || profiles.length === 1} id={inputId("profile")} label="Con quale profilo vuoi manifestare interesse?"
 									invalid={Boolean(errors.profileType)} describedBy={errors.profileType ? inputId("profile-error") : undefined} />
 								<FieldError id={inputId("profile-error")}>{errors.profileType}</FieldError>
@@ -149,6 +194,14 @@ export function InterestDialogProvider({target, context, href, children}: {targe
 								</FieldGroup>
 								<FieldError id={inputId("contacts-error")}>{errors.contacts}</FieldError>
 							</FieldSet>
+							<Field data-invalid={Boolean(messageError)} data-disabled={pending}>
+								<FieldLabel htmlFor={inputId("message")}>Messaggio <span className="font-normal text-muted-foreground">(facoltativo)</span></FieldLabel>
+								<Textarea id={inputId("message")} name="message" value={message} rows={3} disabled={pending}
+									onChange={event => setMessage(event.target.value)} aria-invalid={Boolean(messageError)}
+									aria-describedby={`${inputId("message-count")} ${inputId("message-error")}`} />
+								<FieldDescription id={inputId("message-count")}>{messageLength}/{INTEREST_MESSAGE_LIMIT} caratteri</FieldDescription>
+								<FieldError id={inputId("message-error")}>{messageError}</FieldError>
+							</Field>
 							<FieldSet disabled={pending}>
 								<FieldLegend variant="label">Conferme obbligatorie</FieldLegend>
 								<FieldGroup>
@@ -184,7 +237,7 @@ export function InterestDialogProvider({target, context, href, children}: {targe
 			</AlertDialogContent>
 		</AlertDialog>
 	);
-	return <InterestAvailabilityContext.Provider value={true}>{dialog}</InterestAvailabilityContext.Provider>;
+	return <InterestAvailabilityContext.Provider value="Manifesta interesse">{dialog}</InterestAvailabilityContext.Provider>;
 }
 
 export default function InterestDialog({target, context, href}: {target: InterestTarget; context: InterestContext; href: string}) {

@@ -1,5 +1,6 @@
 "use client";
 
+import {isSuspendedProfile} from "@/features/category-availability";
 import {useState} from "react";
 
 import DynamicLucideIcon from "@/components/dynamic/DynamicLucideIcon";
@@ -63,7 +64,7 @@ export default function SelezionaTipologiaAnnuncio({
 	const [profileToEnable, setProfileToEnable] = useState<ProfileType | null>(null);
 	const tipologiaSelezionata = getTipologia(tipologia);
 	const richiedeSottotipologia = Boolean(tipologiaSelezionata?.sottotipologie?.length);
-	const isValid = tipologia !== "" && (!richiedeSottotipologia || sottotipologia !== "");
+	const isValid = tipologia !== "" && !isSuspendedProfile(tipologia) && (!richiedeSottotipologia || sottotipologia !== "");
 	const typeError = validationVisible && tipologia === "" ? "Seleziona il tipo di annuncio." : null;
 	const subtypeError = validationVisible && richiedeSottotipologia && sottotipologia === ""
 		? "Seleziona la tipologia di annuncio."
@@ -94,7 +95,7 @@ export default function SelezionaTipologiaAnnuncio({
 							aria-required="true"
 							aria-invalid={Boolean(typeError)}
 						>
-							{tipologieAnnuncio.map((opzione) => {
+							{tipologieAnnuncio.filter(option => !isSuspendedProfile(option.valore)).map((opzione) => {
 								const profileType = opzione.valore as ProfileType;
 								const limited = isLimitedProfileType(profileType);
 								const restricted = isRestrictedProfileType(profileType);

@@ -12,6 +12,7 @@ import {COOKIE_POLICY_VERSION, PRIVACY_VERSION, TERMS_VERSION} from "../legal/le
 import {normalizeInvitationCode} from "../inviti/invitation-code.ts";
 
 export const REGISTRATION_PAYLOAD_VERSION = 1 as const;
+export const PRIMARY_REGISTRATION_PAYLOAD_VERSION = 2 as const;
 
 export type RegistrableProfileType = Exclude<ProfileType, ComingSoonProfileType | typeof RESTRICTED_PROFILE_TYPES[number]>;
 
@@ -77,6 +78,62 @@ export function createRegistrationPayload(
 		selectedProfileTypes: registrableProfileTypes,
 		primaryProfileType,
 		profiles,
+		consents: {
+			legalAccepted,
+			newsletterSubscribed,
+			termsVersion: TERMS_VERSION,
+			privacyVersion: PRIVACY_VERSION,
+			cookiePolicyVersion: COOKIE_POLICY_VERSION,
+		},
+	};
+}
+
+const birthFields = ["giorno_nascita", "mese_nascita", "anno_nascita", "nome"] as const;
+
+const requiredDraftKeys = {
+	giocatore: [...birthFields, "genere", "disponibilita", "tipologie_sport", "ruoli_sport"],
+	squadra: ["nome_societa", "tipologie_sport", "categoria_attuale"],
+	"staff-sportivo": [...birthFields, "figure_professionali"],
+	arbitro: birthFields,
+	"torneo-evento": ["nome_organizzazione", "tipologie_sport"],
+} as const satisfies Partial<Record<RegistrableProfileType, readonly string[]>>;
+
+export type PrimaryRegistrationProfileType = keyof typeof requiredDraftKeys;
+
+export function isPrimaryRegistrationProfileType(type: string): type is PrimaryRegistrationProfileType {
+	return Object.hasOwn(requiredDraftKeys, type);
+}
+
+export function registrationRequiredDraft(type: PrimaryRegistrationProfileType, draft: Record<string, unknown>) {
+	const fields = Object.fromEntries(requiredDraftKeys[type].map(key => [key, draft[key]]));
+	if (type === "giocatore" && fields.ruoli_sport && typeof fields.ruoli_sport === "object") {
+		fields.ruoli_sport = {principali: (fields.ruoli_sport as {principali?: unknown}).principali, specifici: []};
+	}
+	return fields;
+}
+
+export function createPrimaryRegistrationPayload(
+	selectedProfileTypes: ProfileType[],
+	primaryProfileType: ProfileType | "",
+	drafts: ProfileDrafts,
+	locations: ProfileLocations,
+	legalAccepted: boolean,
+	newsletterSubscribed: boolean,
+	inviteCode = "",
+) {
+	if (!isPrimaryRegistrationProfileType(primaryProfileType) || !selectedProfileTypes.includes(primaryProfileType)
+		|| !selectedProfileTypes.every(isPrimaryRegistrationProfileType)) return null;
+
+	return {
+		version: PRIMARY_REGISTRATION_PAYLOAD_VERSION,
+		inviteCode: normalizeInvitationCode(inviteCode) || null,
+		selectedProfileTypes,
+		primaryProfileType,
+		profiles: [{
+			type: primaryProfileType,
+			draft: registrationRequiredDraft(primaryProfileType, drafts[primaryProfileType]),
+			locations: locations[primaryProfileType],
+		}],
 		consents: {
 			legalAccepted,
 			newsletterSubscribed,

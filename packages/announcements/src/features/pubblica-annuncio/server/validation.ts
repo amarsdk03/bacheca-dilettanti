@@ -82,6 +82,7 @@ export interface NormalizedPublishPayload {
 	detail: Record<string, Json>;
 	announcementTitle: string;
 	announcementLocations: ProfileLocationDraft[];
+	saveContacts: boolean;
 	contacts: AnnouncementContacts;
 	extras: AnnouncementExtras;
 	newsletterSubscribed: boolean;
@@ -203,17 +204,16 @@ function normalizeLocations(value: unknown, step: 2 | 3, {allowEmpty = false, al
 	});
 }
 
-function normalizeContacts(value: unknown, registered: boolean): AnnouncementContacts {
-	if (!isRecord(value)) fail("I contatti dell’annuncio non sono validi.", 3);
-	assertExactKeys(value, ["email", "phone", "contactRole"], 3);
-	const email = textValue(value.email, 254, 3) ?? "";
-	const phone = textValue(value.phone, 40, 3) ?? "";
-	const contactRole = textValue(value.contactRole, 120, 3) ?? "";
-	if (!registered && !email && !phone) fail("Inserisci almeno un contatto tra email e telefono.", 3);
-	if (contactRole && !email && !phone) fail("Inserisci almeno un recapito per indicare un referente o un ruolo.", 3);
-	if (email && !EMAIL_PATTERN.test(email)) fail("Inserisci un indirizzo email valido.", 3);
+function normalizeContacts(value: unknown): AnnouncementContacts {
+	if (!isRecord(value)) fail("I contatti dell’annuncio non sono validi.", 2);
+	assertExactKeys(value, ["email", "phone", "contactRole"], 2);
+	const email = textValue(value.email, 254, 2) ?? "";
+	const phone = textValue(value.phone, 40, 2) ?? "";
+	const contactRole = textValue(value.contactRole, 120, 2) ?? "";
+	if (!email && !phone) fail("Inserisci almeno un contatto tra email e telefono.", 2);
+	if (email && !EMAIL_PATTERN.test(email)) fail("Inserisci un indirizzo email valido.", 2);
 	if (phone && !isValidPhone(phone)) {
-		fail("Inserisci un numero di telefono valido.", 3);
+		fail("Inserisci un numero di telefono valido.", 2);
 	}
 	return {email: email.toLowerCase(), phone, contactRole};
 }
@@ -442,7 +442,7 @@ export function parsePublishPayload(rawValue: unknown, registered: boolean, cons
 	if (!serialized || Buffer.byteLength(serialized, "utf8") > MAX_PAYLOAD_BYTES || !isRecord(rawValue)) {
 		fail("I dati dell’annuncio sono mancanti o troppo grandi.", 3);
 	}
-	assertExactKeys(rawValue, ["version", "submissionId", "visibility", "profileType", "teamSubtype", "anonymousProfile", "profileUpdate", "announcement", "consents"], 3);
+	assertExactKeys(rawValue, ["saveContacts", "version", "submissionId", "visibility", "profileType", "teamSubtype", "anonymousProfile", "profileUpdate", "announcement", "consents"], 3);
 	if (rawValue.version !== PUBLISH_PAYLOAD_VERSION) fail("Aggiorna la pagina e ripeti la pubblicazione.", 1);
 	if (typeof rawValue.submissionId !== "string" || !UUID_PATTERN.test(rawValue.submissionId)) fail("La richiesta di pubblicazione non è valida.", 4);
 	if (!isPublishVisibility(rawValue.visibility)) fail("La pubblicazione prioritaria non è disponibile. Ricarica la pagina e riprova.", 4);
@@ -525,7 +525,7 @@ export function parsePublishPayload(rawValue: unknown, registered: boolean, cons
 		&& (announcementLocations.length !== 1 || !announcementLocations[0]?.citta)) {
 		fail("Seleziona una sola Regione e inserisci la Città o il comune dell’impianto.", 3);
 	}
-	const contacts = normalizeContacts(rawValue.announcement.contacts, registered);
+	const contacts = normalizeContacts(rawValue.announcement.contacts);
 	const extras = normalizeExtras(rawValue.announcement.extras);
 
 	const normalizedDrafts = {
@@ -542,7 +542,7 @@ export function parsePublishPayload(rawValue: unknown, registered: boolean, cons
 		campoImpianto: {tipologie_sport: [], orari: [], costo_partenza: "", servizi_inclusi: "", indirizzo: "", descrizione_aggiuntiva: ""},
 	} satisfies AnnouncementDetailsDrafts;
 	assignNormalizedAnnouncementDetail(normalizedDrafts, expectedAnnouncementType, detail);
-	const detailMessage = getAnnouncementValidationMessage(profileType, teamSubtype, normalizedDrafts, announcementLocations, contacts, extras, announcementTitle, registered);
+	const detailMessage = getAnnouncementValidationMessage(profileType, teamSubtype, normalizedDrafts, announcementLocations, contacts, extras, announcementTitle);
 	if (detailMessage) fail(detailMessage, 3);
 
 	if (!isRecord(rawValue.consents)) fail("Conferma i consensi richiesti.", 4);
@@ -568,6 +568,7 @@ export function parsePublishPayload(rawValue: unknown, registered: boolean, cons
 		detail,
 		announcementTitle,
 		announcementLocations,
+		saveContacts: registered && rawValue.saveContacts === true,
 		contacts,
 		extras,
 		newsletterSubscribed: newsletterSubscribed === true,

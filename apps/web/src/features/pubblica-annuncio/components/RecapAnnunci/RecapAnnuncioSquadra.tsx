@@ -25,7 +25,7 @@ export default function RecapAnnuncioSquadra({sottotipologia}: {sottotipologia: 
 					regioni={data.sedePrincipale.regioniInteressate}
 					cittaComuniPerRegione={data.sedePrincipale.cittaComuniPerRegione}
 				/>
-				<RecapField label="Contatti pubblici per questo annuncio" wide>{formatContatti(data.contatti)}</RecapField>
+				<RecapField label="Contatti annuncio (privati)" wide>{formatContatti(data.contatti)}</RecapField>
 				{data.presentazioneAggiuntiva.trim() !== "" && (
 					<RecapField label="Breve presentazione aggiuntiva" wide>{data.presentazioneAggiuntiva}</RecapField>
 				)}

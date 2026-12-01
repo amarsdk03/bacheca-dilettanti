@@ -1,3 +1,5 @@
+import {publicContactProjection} from "@bacheca/announcements/features/annunci/public-contact-text";
+import {availableAnnouncementTypes} from "@/features/category-availability";
 import {countDirectoryRegions} from "@/components/navigation/directory-region-counts";
 import {
 	experienceTeamReferences,
@@ -27,7 +29,6 @@ import type {QueryData, SupabaseClient} from "@supabase/supabase-js";
 
 import {
 	type AnnouncementAuthor,
-	type AnnouncementContact,
 	type AnnouncementDetailField,
 	type AnnouncementDetailResult,
 	type AnnouncementDirectoryItem,
@@ -123,7 +124,7 @@ function announcementContentQuery(
 			annuncio_servizi_consulenze(figura_professionale, specializzazione, presentazione_servizi, tipologie_sport, descrizione_aggiuntiva),
 			annuncio_creator(descrizione_post),
 			localita_annuncio(regione, citta)
-		`, options).is("eliminato_il", null).eq("profile_admin_hidden", false);
+		`, options).in("tipologia_annuncio", availableAnnouncementTypes).is("eliminato_il", null).eq("profile_admin_hidden", false);
 }
 
 function publicAnnouncementQuery(
@@ -298,7 +299,7 @@ async function sanitizeAnnouncementTeamNames(supabase: SupabaseClient<Database>,
 
 function mapAnnouncement(row: AnnouncementQueryRow): MappedAnnouncement | null {
 	if (!isActiveAnnouncementType(row.tipologia_annuncio)) return null;
-	if (row.tipologia_annuncio === "annuncio_servizi_consulenze" && announcementLocations(row).length === 0) return null;
+	if (!availableAnnouncementTypes.includes(row.tipologia_annuncio)) return null;
 	const priorityEndsAt = row.priorita_fine_il ? Date.parse(row.priorita_fine_il) : NaN;
 	const isPriority = row.livello_annuncio === "prioritario"
 		&& row.stato_annuncio === "pubblicato"
@@ -733,7 +734,7 @@ function withLoadedRelations(
 	teams: Map<string, PublicTeamProfile>,
 	authorsUnavailable = false,
 ) {
-	return {
+	return publicContactProjection({
 		...withLoadedAuthor(announcement, authors, authorsUnavailable),
 		region: announcement.item.type === "annuncio_squadra_cerca_sponsor"
 			? [...new Set(announcement.cardProfile.locations.map(item => item.region))].length === 1 ? announcement.cardProfile.locations[0].region : null
@@ -746,7 +747,7 @@ function withLoadedRelations(
 			profile: announcement.cardProfile,
 			previousCategories: announcement.previousCategories,
 		}),
-	};
+	});
 }
 
 const RELATED_ANNOUNCEMENT_TYPES: Record<AnnouncementType, readonly AnnouncementType[]> = {
@@ -999,20 +1000,6 @@ async function loadAnnouncementSaveCount(supabase: SupabaseClient<Database>, id:
 	}
 }
 
-function validContact(row: {tipo: string; valore: string; referente?: string | null}): AnnouncementContact | null {
-	const value = row.valore.trim();
-	const referentRole = typeof row.referente === "string" && row.referente.trim() ? row.referente.trim() : null;
-	if (row.tipo === "email") {
-		if (value.length > 254 || !/^[^@\s?&#]+@[^@\s?&#]+\.[^@\s?&#]+$/.test(value)) return null;
-		return {kind: "email", label: "Email", value, href: `mailto:${value}`, referentRole};
-	}
-	if (row.tipo !== "telefono" || value.length > 40) return null;
-	const digits = value.replace(/\D/g, "");
-	if (digits.length < 6 || digits.length > 20 || !/^[+0-9().\s-]+$/.test(value)) return null;
-	const hrefValue = `${value.startsWith("+") ? "+" : ""}${digits}`;
-	return {kind: "phone", label: "Telefono", value, href: `tel:${hrefValue}`, referentRole};
-}
-
 export async function loadPublicAnnouncementDetail(
 	id: string,
 ): Promise<AnnouncementDetailResult> {
@@ -1036,14 +1023,9 @@ export async function loadPublicAnnouncementDetail(
 		if (!mapped) return {status: "not-found"};
 		const content = announcementContent(data.tipologia_annuncio, detailForType(data, data.tipologia_annuncio), announcementLocations(data), true, data.titolo_annuncio);
 		const isListed = isAnnouncementListed(data.stato_annuncio, data.nascosto, data.privato);
-		const [authorResult, linkedTeams, contactResult, linkResult, mediaResult, saveCount, similar] = await Promise.all([
+		const [authorResult, linkedTeams, linkResult, mediaResult, saveCount, similar] = await Promise.all([
 			loadOfficialAuthors(supabase, [mapped]),
 			loadAnnouncementTeams(supabase, [mapped]),
-			supabase
-				.from("contatto_annuncio")
-				.select("tipo, valore, referente")
-				.eq("uuid_annuncio", data.uuid)
-				.order("id", {ascending: true}),
 			supabase
 				.from("link_social_annuncio")
 				.select("sublink")
@@ -1062,7 +1044,6 @@ export async function loadPublicAnnouncementDetail(
 			loadSimilarPublicAnnouncements(supabase, id, mapped.item.type, mapped.item.publicationId),
 		]);
 
-		if (contactResult.error) logQueryError("contacts", contactResult.error);
 		if (linkResult.error) logQueryError("detail-link", linkResult.error);
 		if (mediaResult.error) logQueryError("share-image", mediaResult.error);
 		const hasShareImage = !mediaResult.error && Boolean(mediaResult.data?.length);
@@ -1070,9 +1051,6 @@ export async function loadPublicAnnouncementDetail(
 			? null
 			: validExternalAnnouncementLink(linkResult.data?.sublink);
 
-		const contacts = (contactResult.error ? [] : contactResult.data ?? [])
-			.map(validContact)
-			.filter((contact): contact is AnnouncementContact => Boolean(contact));
 		const announcement = withLoadedRelations(mapped, authorResult.authors, linkedTeams, authorResult.error);
 		const anonymousAuthorInfo = announcement.author.kind === "anonymous"
 			? await loadAnonymousAuthorInfo(supabase, mapped.authorId, announcement.profileType)
@@ -1084,7 +1062,7 @@ export async function loadPublicAnnouncementDetail(
 		});
 		return {
 			status: "success",
-			announcement: {
+			announcement: publicContactProjection({
 				...announcement,
 				authorProfile,
 				sections,
@@ -1104,9 +1082,7 @@ export async function loadPublicAnnouncementDetail(
 				similarAnnouncements: similar.announcements,
 				similarAnnouncementsUnavailable: similar.unavailable,
 				...(mapped.playerRoles ? {playerRoles: mapped.playerRoles} : {}),
-				contacts,
-				contactsUnavailable: Boolean(contactResult.error),
-			},
+			}),
 		};
 	} catch (error) {
 		logQueryError("detail-unexpected", error);

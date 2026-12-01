@@ -1,4 +1,5 @@
 "use client";
+import {isSuspendedProfile, suspensionMessage} from "@/features/category-availability";
 import BrowserNotificationSettings from "@/features/notifiche/BrowserNotificationSettings";
 
 import {PROFESSIONAL_REGIONS_SUSPENDED_MESSAGE} from "@/features/profilo/professional-regions";
@@ -10,7 +11,6 @@ import {
 	ArrowRightIcon,
 	BadgeCheckIcon,
 	CheckIcon,
-	CircleHelpIcon,
 	ClipboardPenIcon,
 	EyeIcon,
 	EyeOffIcon,
@@ -24,6 +24,7 @@ import {
 	LogOutIcon,
 	MailIcon,
 	MapPinIcon,
+	MessageCircleMore,
 	PencilIcon,
 	PlusIcon,
 	SettingsIcon,
@@ -102,6 +103,7 @@ import type {
 	ProfileMutationResult,
 } from "@/features/profilo/types";
 import {RelationshipsSection, SavedAnnouncementsSection} from "@/features/interazioni/DashboardSections";
+import InterestHistorySection from "@/features/interessi/InterestHistorySection";
 import InviteFriendDialog from "@/features/inviti/InviteFriendDialog";
 
 const DASHBOARD_ITEMS = [
@@ -109,8 +111,8 @@ const DASHBOARD_ITEMS = [
 	{value: "annunci", label: "I tuoi annunci", icon: ListChecksIcon},
 	{value: "salvati", label: "Annunci salvati", icon: HeartIcon},
 	{value: "relazioni", label: "Follower e seguiti", icon: UsersIcon},
+	{value: "manifestazioni-interesse", label: "Manifestazioni d’interesse", icon: MessageCircleMore},
 	{value: "impostazioni", label: "Impostazioni", icon: SettingsIcon},
-	{value: "info", label: "FAQ", icon: CircleHelpIcon},
 ] as const;
 
 interface FaqItem {
@@ -246,7 +248,7 @@ const FAQ_GROUPS = [
 			{
 				value: "announcement-visibility",
 				question: "Cosa succede quando nascondo un annuncio?",
-				answer: "L’annuncio resta nella tua area personale e viene escluso dalla bacheca e dalle ricerche. Nasconderlo tu stesso non equivale all’oscuramento amministrativo: il link resta consultabile secondo le regole di accesso e i recapiti richiedono l’autenticazione. Puoi usare Mostra per renderlo nuovamente visibile se non è sospeso o oscurato; la presenza in bacheca richiede comunque l’approvazione e un annuncio non privato.",
+				answer: "L’annuncio resta nella tua area personale e viene escluso dalla bacheca e dalle ricerche. Nasconderlo tu stesso non equivale all’oscuramento amministrativo: il link resta consultabile secondo le regole di accesso e i tuoi recapiti restano privati. Puoi usare Mostra per renderlo nuovamente visibile se non è sospeso o oscurato; la presenza in bacheca richiede comunque l’approvazione e un annuncio non privato.",
 			},
 			{
 				value: "announcement-admin-hidden",
@@ -283,12 +285,27 @@ const FAQ_GROUPS = [
 			{
 				value: "contacts-author",
 				question: "Come contatto l’autore di un annuncio?",
-				answer: "Accedi al tuo account e consulta i recapiti nella sezione Contatta del dettaglio annuncio. Puoi usare l’email o il telefono indicati dall’autore. Nella sezione Apri profilo, il pulsante Apri scheda seguito dalla tipologia apre il sottoprofilo dell’autore registrato. Per gli annunci pubblicati come ospite trovi invece Info autore. Anche i link Social nei dettagli dei profili sono accessibili agli utenti autenticati.",
+				answer: "Quando disponibile, usa Mi candido dalla scheda in bacheca o Manifesta interesse nel dettaglio. I recapiti inseriti dall’autore per la pubblicazione restano privati. Se visiti senza accedere o l’autore ha pubblicato come ospite, usa Contatta nella scheda o Contatti per questo annuncio nel dettaglio per rivolgerti a Bacheca Dilettanti.",
+			},
+			{
+				value: "author-profile",
+				question: "Come apro il profilo dell’autore di un annuncio?",
+				answer: "Nel dettaglio dell’annuncio, sotto Apri profilo, usa Apri scheda per vedere il sottoprofilo dell’autore. Per un annuncio pubblicato come ospite trovi Info autore. Per vedere i link Social nelle schede profilo devi accedere.",
+			},
+			{
+				value: "interest-sharing",
+				question: "Cosa condivido quando mi candido o manifesto interesse?",
+				answer: "Scegli il sottoprofilo con cui presentarti. Se hai salvato dei recapiti per quel sottoprofilo, li trovi già compilati e puoi modificarli prima dell’invio. Il destinatario riceve i recapiti che confermi e l’eventuale messaggio, che può contenere fino a 300 caratteri.",
+			},
+			{
+				value: "interest-history",
+				question: "Dove trovo le candidature e le manifestazioni di interesse?",
+				answer: "Nel tuo profilo apri Manifestazioni di interesse e scegli Ricevute o Inviate. Trovi i messaggi e i recapiti condivisi. Le notifiche relative a un interesse ricevuto aprono la scheda Ricevute.",
 			},
 			{
 				value: "notification-center",
 				question: "Dove trovo e filtro le notifiche?",
-				answer: "Apri la campanella per vedere le ultime notifiche oppure Apri centro notifiche per consultare l’elenco. In alto puoi filtrare per tipologia tramite i pulsanti colorati, per esempio interessi, follower e nuovi annunci dei profili seguiti. Con Manifesta interesse invii una segnalazione di interesse: per parlare con l’autore usa i recapiti pubblicati.",
+				answer: "Apri la campanella per vedere le ultime notifiche oppure Apri centro notifiche per consultare l’elenco. In alto puoi filtrare per tipologia tramite i pulsanti colorati, per esempio interessi, follower e nuovi annunci dei profili seguiti.",
 			},
 		],
 	},
@@ -544,6 +561,7 @@ function ProfileCard({
 				}
 			</CardHeader>
 			<CardContent className="flex flex-1 flex-col gap-5">
+				{isSuspendedProfile(profile.type) && <p>{suspensionMessage}</p>}
 				{regionSuspended && <Alert><InfoIcon aria-hidden="true" /><AlertDescription>{PROFESSIONAL_REGIONS_SUSPENDED_MESSAGE}</AlertDescription></Alert>}
         {profile.adminHidden && <Alert><InfoIcon aria-hidden="true" /><AlertDescription>Profilo e annunci di questa tipologia sono oscurati dall’amministrazione.</AlertDescription></Alert>}
 				<p className="leading-6 text-muted-foreground">
@@ -563,7 +581,7 @@ function ProfileCard({
 			</CardContent>
 			<CardFooter className="flex flex-wrap justify-between gap-2">
 				<div>
-					{!profile.isPrimary && (
+					{!isSuspendedProfile(profile.type) && !profile.isPrimary && (
 						<Button
 							type="button"
 							variant="outline"
@@ -580,7 +598,7 @@ function ProfileCard({
 					)}
 				</div>
 				<div className="flex flex-wrap justify-end gap-2">
-					{!regionSuspended && !profile.adminHidden && <Tooltip>
+					{!isSuspendedProfile(profile.type) && !regionSuspended && !profile.adminHidden && <Tooltip>
 						<TooltipTrigger render={<Link
 							href={`/dettagli-profilo?${new URLSearchParams({id: profile.profileId, type: profile.type})}`}
 							target="_blank"
@@ -592,11 +610,11 @@ function ProfileCard({
 						</TooltipTrigger>
 						<TooltipContent>Visualizza profilo</TooltipContent>
 					</Tooltip>}
-					<Button type="button" variant="outline" onClick={onEdit} disabled={pending} aria-label={`Aggiorna il profilo ${option?.label ?? profile.type}`}>
-						<PencilIcon data-icon="inline-start" aria-hidden="true" /> Aggiorna
+					<Button type="button" variant="outline" onClick={onEdit} disabled={pending} aria-label={`${isSuspendedProfile(profile.type) ? "Consulta" : "Aggiorna"} il profilo ${option?.label ?? profile.type}`}>
+						<PencilIcon data-icon="inline-start" aria-hidden="true" /> {isSuspendedProfile(profile.type) ? "Consulta" : "Aggiorna"}
 					</Button>
 					<AlertDialog open={removeOpen} onOpenChange={(open) => !pending && setRemoveOpen(open)}>
-						<AlertDialogTrigger render={<Button type="button" variant="destructive" size="icon" disabled={pending} />} aria-label={`Rimuovi il profilo ${option?.label ?? profile.type}`} title="Rimuovi sottoprofilo">
+						<AlertDialogTrigger render={<Button type="button" variant="destructive" size="icon" disabled={pending || isSuspendedProfile(profile.type)} />} aria-label={`Rimuovi il profilo ${option?.label ?? profile.type}`} title="Rimuovi sottoprofilo">
 							<Trash2Icon data-icon="inline-start" aria-hidden="true" />
 						</AlertDialogTrigger>
 						<AlertDialogContent>
@@ -644,11 +662,13 @@ function InactiveProfileCard({
 	type,
 	disabled,
 	authorized,
+	reminder,
 	onEnable,
 }: {
 	type: ProfileType;
 	disabled: boolean;
 	authorized: boolean;
+	reminder: boolean;
 	onEnable: () => void;
 }) {
 	const option = PROFILE_OPTIONS.find(({value}) => value === type);
@@ -674,11 +694,11 @@ function InactiveProfileCard({
 				<p className="leading-6 text-muted-foreground">{option.description}</p>
 			</CardContent>
 			<CardFooter className="mt-auto flex-wrap justify-between gap-2">
-				{restricted ? <Badge variant="outline"><LockIcon /> Accesso limitato</Badge> : comingSoon ? <ComingSoonBadge /> : <Badge variant="outline">Non attivo</Badge>}
+				{restricted ? <Badge variant="outline"><LockIcon /> Accesso limitato</Badge> : comingSoon ? <ComingSoonBadge /> : <Badge variant={reminder ? "secondary" : "outline"}>{reminder ? "Da completare" : "Non attivo"}</Badge>}
 				{!comingSoon && (!restricted || authorized) && (
-					<Button type="button" variant="outline" size="sm" onClick={onEnable} disabled={disabled} aria-label={`Abilita il profilo ${option.label}`}>
+					<Button type="button" variant="outline" size="sm" onClick={onEnable} disabled={disabled} aria-label={`${restricted || reminder ? "Completa" : "Abilita"} il profilo ${option.label}`}>
 						<PlusIcon data-icon="inline-start" aria-hidden="true" />
-						{restricted ? "Completa profilo" : "Abilita"}
+						{restricted || reminder ? "Completa profilo" : "Abilita"}
 					</Button>
 				)}
 			</CardFooter>
@@ -688,6 +708,7 @@ function InactiveProfileCard({
 
 function ProfilesSection({
 	profiles,
+	profileReminders,
 	restrictedProfileAccess,
 	drafts,
 	locations,
@@ -697,6 +718,7 @@ function ProfilesSection({
 	onRemove,
 }: {
 	profiles: ManagedProfile[];
+	profileReminders: ProfileType[];
 	restrictedProfileAccess: ProfileDashboardData["restrictedProfileAccess"];
 	drafts: ProfileDrafts;
 	locations: ProfileLocations;
@@ -707,6 +729,9 @@ function ProfilesSection({
 }) {
 	const ordinaryCount = profiles.filter(({type}) => !isRestrictedProfileType(type)).length;
 	const limitReached = ordinaryCount >= MAX_PROFILE_COUNT;
+	const availableProfiles = PROFILE_OPTIONS
+		.filter(({value}) => !isSuspendedProfile(value) && !profiles.some(({type}) => type === value))
+		.sort((a, b) => Number(profileReminders.includes(b.value)) - Number(profileReminders.includes(a.value)));
 
 	return (
 		<div className="grid gap-8">
@@ -742,7 +767,7 @@ function ProfilesSection({
 					<p className="text-sm leading-6 text-muted-foreground">Aggiungi fino a {MAX_PROFILE_COUNT} sottoprofili ordinari. Servizi e professionisti e Creators richiedono l’abilitazione dell’admin.</p>
 				</div>
 
-				{limitReached && PROFILE_OPTIONS.some(({value}) => !isRestrictedProfileType(value) && !profiles.some(({type}) => type === value)) && (
+				{limitReached && PROFILE_OPTIONS.some(({value}) => !isSuspendedProfile(value) && !isRestrictedProfileType(value) && !profiles.some(({type}) => type === value)) && (
 					<Alert>
 						<InfoIcon aria-hidden="true" />
 						<AlertTitle>Hai raggiunto il limite di sottoprofili</AlertTitle>
@@ -751,10 +776,11 @@ function ProfilesSection({
 				)}
 
 				<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-					{PROFILE_OPTIONS.filter(({value}) => !profiles.some(({type}) => type === value)).map(({value}) => (
+					{availableProfiles.map(({value}) => (
 							<InactiveProfileCard
 								key={value}
 								type={value}
+								reminder={profileReminders.includes(value)}
 								authorized={restrictedProfileAccess.includes(value as "servizi-consulenze" | "creators")}
 								disabled={limitReached && !isRestrictedProfileType(value)}
 							onEnable={() => onEnable(value)}
@@ -776,7 +802,8 @@ function AnnouncementCard({announcement, onToggleVisibility, onRemove}: {
 	const TypeIcon = announcement.announcementType
 		? announcementOption(announcement.announcementType).icon
 		: profileOption?.icon ?? UserRoundIcon;
-	const isHidden = announcement.visibility === "hidden";
+	const suspended = isSuspendedProfile(announcement.profileType);
+	const isHidden = suspended || announcement.visibility === "hidden";
 	const paymentPending = announcement.moderationStatus === "in_attesa_pagamento";
 	const [removeOpen, setRemoveOpen] = useState(false);
 	const [pendingAction, setPendingAction] = useState<"visibility" | "remove" | null>(null);
@@ -856,11 +883,12 @@ function AnnouncementCard({announcement, onToggleVisibility, onRemove}: {
 					</div>
 					<div className="flex flex-col gap-1">
 						<dt className="text-xs text-muted-foreground">Visibilità</dt>
-						<dd className="flex items-center gap-1.5 font-medium">{isHidden ? <EyeOffIcon className="size-4 text-muted-foreground" aria-hidden="true" /> : <EyeIcon className="size-4 text-muted-foreground" aria-hidden="true" />}{announcement.adminHidden ? "Oscurato dall’amministrazione" : isHidden ? "Nascosto" : "Visibile"}</dd>
+						<dd className="flex items-center gap-1.5 font-medium">{isHidden ? <EyeOffIcon className="size-4 text-muted-foreground" aria-hidden="true" /> : <EyeIcon className="size-4 text-muted-foreground" aria-hidden="true" />}{announcement.adminHidden ? "Oscurato dall’amministrazione" : suspended ? "Categoria sospesa" : isHidden ? "Nascosto" : "Visibile"}</dd>
 					</div>
 				</dl>
 			</CardContent>
 			<CardFooter className="flex flex-wrap justify-end gap-2">
+				{suspended ? <><span>{suspensionMessage}</span><Link href={`/pubblica-annuncio/conferma?id=${announcement.id}`}>Consulta annuncio</Link></> : <>
 				{!announcement.regionSuspended && !announcement.adminHidden && <AnnouncementViewLink id={announcement.id} isListed={isAnnouncementListed(announcement.moderationStatus, isHidden, announcement.isPrivate)} />}
 				{paymentPending ? (
 					<Button render={<Link href={`/pubblica-annuncio/pagamento?id=${encodeURIComponent(announcement.id)}`} />} nativeButton={false} className="profile-dashboard-action" disabled={pending}>
@@ -910,6 +938,7 @@ function AnnouncementCard({announcement, onToggleVisibility, onRemove}: {
 						</AlertDialogFooter>
 					</AlertDialogContent>
 				</AlertDialog>
+			</>}
 			</CardFooter>
 		</Card>
 	);
@@ -1092,6 +1121,7 @@ function SettingsSection({viewer, passwordUpdated, initialNewsletterSubscribed}:
 				</Card>
 				<BrowserNotificationSettings account={viewer.email} variant="settings" />
 			</div>
+			<FaqSection />
 		</section>
 	);
 }
@@ -1100,7 +1130,7 @@ function FaqSection() {
 	return (
 		<section aria-labelledby="faq-heading" className="grid gap-6">
 			<div className="flex flex-col gap-1.5">
-				<h2 id="faq-heading" className="text-xl font-semibold tracking-tight">Domande frequenti</h2>
+				<h3 id="faq-heading" className="text-xl font-semibold tracking-tight">Domande frequenti</h3>
 				<p className="text-sm leading-6 text-muted-foreground">Le informazioni utili per gestire profili, annunci e richieste di assistenza.</p>
 			</div>
 			<div className="grid gap-4">
@@ -1173,6 +1203,7 @@ export default function IlTuoProfilo({
 						<TabsContent value="profilo">
 							<ProfilesSection
 								profiles={profiles}
+								profileReminders={data.profileReminders}
 								restrictedProfileAccess={data.restrictedProfileAccess}
 								drafts={drafts}
 								locations={locations}
@@ -1185,8 +1216,8 @@ export default function IlTuoProfilo({
 						<TabsContent value="annunci"><AnnouncementsSection announcements={announcements} onToggleVisibility={handleToggleAnnouncement} onRemove={handleRemoveAnnouncement} /></TabsContent>
 						<TabsContent value="salvati"><SavedAnnouncementsSection list={data.interactions.savedAnnouncements} /></TabsContent>
 						<TabsContent value="relazioni"><RelationshipsSection followers={data.interactions.followers} following={data.interactions.following} /></TabsContent>
+						<TabsContent value="manifestazioni-interesse"><InterestHistorySection /></TabsContent>
 						<TabsContent value="impostazioni"><SettingsSection viewer={viewer} passwordUpdated={passwordUpdated} initialNewsletterSubscribed={data.newsletterSubscribed} /></TabsContent>
-						<TabsContent value="info"><FaqSection /></TabsContent>
 					</div>
 				</Tabs>
 			</main>
@@ -1197,6 +1228,8 @@ export default function IlTuoProfilo({
 					mode={editor.mode}
 					professionalRegions={data.professionalRegions}
 					profileType={editor.profileType}
+					profileId={data.profiles.find(profile => profile.type === "squadra")?.profileId}
+					teamSponsors={data.teamSponsors}
 					drafts={drafts}
 					locations={locations}
 					socialLinks={socialLinks}

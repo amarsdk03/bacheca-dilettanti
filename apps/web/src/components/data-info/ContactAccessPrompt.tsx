@@ -11,8 +11,8 @@ export default function ContactAccessPrompt({returnTo}: {returnTo: string}) {
 			<div className="flex items-start gap-3">
 				<LockKeyholeIcon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
 				<div className="min-w-0">
-					<h2 className="font-home-display text-lg font-semibold uppercase">Accedi per visualizzare i contatti</h2>
-					<p className="mt-1 text-sm text-muted-foreground">Accedi al tuo account per consultare i recapiti pubblici.</p>
+					<h2 className="font-home-display text-lg font-semibold uppercase">Accedi per visualizzare i link social</h2>
+					<p className="mt-1 text-sm text-muted-foreground">Consulta i canali social indicati nel profilo.</p>
 				</div>
 			</div>
 			<Button render={<Link href={loginHref} />} nativeButton={false} size="lg" className="w-full">

@@ -104,7 +104,7 @@ test("missing channel preflight informs the author tab before any upload; missin
  const input=creationInput();input.version=2;input.canonical=adminServerLoader()("apps/admin/src/features/annunci/create/canonical-draft.ts").migrateCanonicalDraft(input);
  input.provenance={source:"whatsapp",rawText:"🔵 GIOCATORE CERCA SQUADRA",messageUrl:"",context:{channelRegion:"Basilicata"}};
  const calls=[];let code="22023";
- const service=createAnnouncementCreation({session:async()=>({actorId:input.submissionId,rpc:async(name,args)=>{calls.push(name);return name==="admin_get_announcement_submission_v1"?{data:null,error:null}:{data:null,error:{code,message:code==="22023"?"ADMIN_CREATION_SOURCE_CHANNEL_UNAVAILABLE":"Missing function"}};}}),upload:()=>assert.fail("No upload without an available origin channel")});
+ const service=createAnnouncementCreation({session:async()=>({actorId:input.submissionId,rpc:async(name)=>{calls.push(name);return name==="admin_get_announcement_submission_v1"?{data:null,error:null}:{data:null,error:{code,message:code==="22023"?"ADMIN_CREATION_SOURCE_CHANNEL_UNAVAILABLE":"Missing function"}};}}),upload:()=>assert.fail("No upload without an available origin channel")});
  const result=await service.submit(input);assert.equal(result.status,"invalid");assert.equal(result.issues[0].tab,"author");assert.equal(result.issues[0].code,"SOURCE_CHANNEL_UNAVAILABLE");
  assert(!calls.includes("admin_create_announcement_v4"));
  code="PGRST202";assert.equal((await service.submit(input)).status,"unavailable");

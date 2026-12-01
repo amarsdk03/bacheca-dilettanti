@@ -1,3 +1,4 @@
+import {publicContactText, publicContactUrl} from "@bacheca/announcements/features/annunci/public-contact-text";
 import "server-only";
 import type {CreationRpc} from "../create/service";
 import {canonicalUuid, record} from "../validation";
@@ -44,14 +45,14 @@ export function createWhatsAppService(deps: {session(): Promise<{rpc: CreationRp
         if (!canPrepareWhatsApp(detail.summary)) return {status: "not_allowed"};
         if (!record(saved) || typeof saved.text !== "string" || saved.text.length > 50_000 || typeof saved.url !== "string" || saved.url.length > 2048 || whatsappLinkError(saved.url) || !Number.isSafeInteger(saved.version) || Number(saved.version)<0 ||
           typeof saved.templateVersion !== "string" || saved.templateVersion.length>120 || !(saved.contentFingerprint === null || typeof saved.contentFingerprint === "string" && /^content-v1:[a-f0-9]{64}$/.test(saved.contentFingerprint))) return {status: "unavailable"};
-        return {status: "ok",detail,saved: saved as unknown as WhatsAppExport, generated: generateWhatsAppMessage(detail,publicUrl(id,deps.websiteOrigin))};
+        return {status: "ok",detail,saved: {...saved, text: publicContactText(saved.text), url: publicContactUrl(saved.url)} as unknown as WhatsAppExport, generated: generateWhatsAppMessage(detail,publicUrl(id,deps.websiteOrigin))};
       } catch (error) {return {status: failure(error)};}
     },
     async save(raw: unknown): Promise<WhatsAppSaveResult> {
       try {
         const {rpc} = await deps.session();
         if (!validWhatsAppSave(raw)) return {status: "invalid"};
-        const {data,error} = await rpc("admin_save_announcement_whatsapp_v1",{p_id:raw.id,p_text:raw.text,p_url:raw.url.trim() ? new URL(raw.url.trim()).href : "",p_template_version:raw.templateVersion,p_version:raw.version,p_fingerprint:raw.fingerprint});
+        const {data,error} = await rpc("admin_save_announcement_whatsapp_v1",{p_id:raw.id,p_text:publicContactText(raw.text),p_url:raw.url.trim() ? publicContactUrl(new URL(raw.url.trim()).href) : "",p_template_version:raw.templateVersion,p_version:raw.version,p_fingerprint:raw.fingerprint});
         if (error) return {status: failure(error)};
         if (!record(data)) return {status: "unavailable"};
         return {status: data.status === "ok" ? "ok" : status(data.status) ?? "unavailable"};

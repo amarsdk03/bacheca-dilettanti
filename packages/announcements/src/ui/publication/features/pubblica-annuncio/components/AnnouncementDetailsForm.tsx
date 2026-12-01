@@ -61,6 +61,7 @@ import type {Json} from "@bacheca/database";
 import {getPlayerSpecificRoleGroups} from "@bacheca/announcements/features/profilo/player-roles";
 
 interface AnnouncementDetailsFormProps {
+ showPrivateContacts?: boolean;
  section?: "all" | "details" | "contacts";
 	profileType: PublishableProfileType;
 	registered: boolean;
@@ -80,6 +81,47 @@ interface AnnouncementDetailsFormProps {
 	onImageChange: (value: File | null) => void;
 	errors?: AnnouncementValidationErrors;
 	allowedRegions?: readonly string[];
+}
+
+export function PrivateContactFields({contacts, onContactsChange, showMinorContactNotice, errors = {}}:
+	Pick<AnnouncementDetailsFormProps, "contacts" | "onContactsChange" | "showMinorContactNotice" | "errors">) {
+	return (
+		<FieldSet>
+			<FieldLegend variant="label" className="field-legend-title mb-1.5">
+				Contatti annuncio (privati) <RequiredMark />
+			</FieldLegend>
+			<FieldDescription>
+				Inserisci almeno un’email o un telefono. I recapiti sono riservati a te e agli amministratori.
+			</FieldDescription>
+			<Field data-invalid={Boolean(errors.contacts)}>
+				<FieldGroup className="grid gap-4 sm:grid-cols-2">
+					<FieldGroup className="gap-4">
+						<Field data-invalid={Boolean(errors.contacts || errors.email)}>
+							<FieldLabel htmlFor="announcement-contact-email" className="flex items-center gap-2"><MailIcon className="size-4" /> Email <OptionalLabel value="facoltativa" /></FieldLabel>
+							<Input id="announcement-contact-email" type="email" maxLength={254} value={contacts.email} onChange={(event) => onContactsChange((previous) => ({...previous, email: event.target.value}))} placeholder="nome@email.it" aria-invalid={Boolean(errors.contacts || errors.email)} />
+							{errors.email && <FieldError>{errors.email}</FieldError>}
+						</Field>
+						<Field data-invalid={Boolean(errors.contacts || errors.phone)}>
+							<FieldLabel htmlFor="announcement-contact-phone" className="flex items-center gap-2"><PhoneIcon className="size-4" /> Telefono <OptionalLabel value="facoltativo" /></FieldLabel>
+							<Input id="announcement-contact-phone" type="tel" maxLength={40} value={contacts.phone} onChange={(event) => onContactsChange((previous) => ({...previous, phone: event.target.value}))} placeholder="+39 333 123 4567" aria-invalid={Boolean(errors.contacts || errors.phone)} />
+							{errors.phone && <FieldError>{errors.phone}</FieldError>}
+						</Field>
+					</FieldGroup>
+					<Field data-invalid={Boolean(errors.contactRole)}>
+						<FieldLabel htmlFor="announcement-contact-role">Referente / ruolo contatto <OptionalLabel /></FieldLabel>
+						<Input id="announcement-contact-role" maxLength={120} value={contacts.contactRole ?? ""} onChange={(event) => onContactsChange((previous) => ({...previous, contactRole: event.target.value}))} placeholder="Es. Mister, segreteria, genitore" aria-invalid={Boolean(errors.contactRole)} />
+						{errors.contactRole && <FieldError>{errors.contactRole}</FieldError>}
+					</Field>
+				</FieldGroup>
+				{errors.contacts && <FieldError>{errors.contacts}</FieldError>}
+			</Field>
+			{showMinorContactNotice && (
+				<FieldDescription className="mt-2">
+					Se sei minorenne, inserisci il numero di telefono o l’indirizzo e-mail di un genitore/tutore con la sua autorizzazione.
+				</FieldDescription>
+			)}
+		</FieldSet>
+	);
 }
 
 function DescriptionField({
@@ -179,7 +221,7 @@ function TextField({
 export default function AnnouncementDetailsForm({
  section = "all",
 	profileType,
-	registered,
+	showPrivateContacts = true,
 	showMinorContactNotice,
 	teamSubtype,
 	announcementTitle,
@@ -220,6 +262,18 @@ export default function AnnouncementDetailsForm({
 		);
 	};
 
+	const announcementLocations = (
+		<ProfileLocationsField
+			idPrefix="announcement-locations"
+			value={locations}
+			onValueChange={onLocationsChange}
+			allowedRegions={allowedRegions}
+			label={profileType === "creators" ? "Di che zona/e ti occupi" : profileType === "torneo-evento" ? "Zona/e di svolgimento per questo torneo" : "Zone di ricerca"}
+			required
+			error={errors.locations ?? null}
+		/>
+	);
+
 	return (
 		<FieldGroup spacing="sections">
 			{section !== "contacts" && <FieldSet>
@@ -229,24 +283,6 @@ export default function AnnouncementDetailsForm({
 						<FieldError>{errors.type}</FieldError>
 					</Field>
 				)}
-				<FieldGroup>
-					<Field data-invalid={Boolean(errors.title)}>
-						<div className="flex items-center justify-between gap-3">
-							<FieldLabel htmlFor="announcement-title">Titolo annuncio <OptionalLabel /></FieldLabel>
-							<span className="text-xs text-muted-foreground">{announcementTitle.length}/50</span>
-						</div>
-						<Input
-							id="announcement-title"
-							value={announcementTitle}
-							onChange={(event) => onAnnouncementTitleChange(event.target.value.slice(0, 50))}
-							maxLength={50}
-							placeholder="Lascia vuoto per usare il titolo predefinito"
-							aria-invalid={Boolean(errors.title)}
-						/>
-						{errors.title && <FieldError>{errors.title}</FieldError>}
-					</Field>
-				</FieldGroup>
-
 				{profileType === "giocatore" && (
 					<FieldGroup>
 						<div>
@@ -262,6 +298,7 @@ export default function AnnouncementDetailsForm({
 							/>
 							<FieldDescription>Se non trovi la tua categoria specifica, scrivila nelle informazioni aggiuntive dell’annuncio.</FieldDescription>
 						</div>
+						{announcementLocations}
 						<DescriptionField
 							id="announcement-player-description"
 							label="Informazioni aggiuntive"
@@ -275,7 +312,6 @@ export default function AnnouncementDetailsForm({
 
 				{profileType === "squadra" && teamSubtype === "cerca-giocatore" && (
 					<FieldGroup>
-						<TextField id="team-player-group" label="Gruppo squadra" value={drafts.squadraCercaGiocatore.gruppo_squadra} onChange={(value) => updateDraft("squadraCercaGiocatore", "gruppo_squadra", value)} placeholder="Prima squadra, Allievi, Juniores, U15…" />
 						<RuoloPrincipaleMultiselectField
 							label="Ruolo/i cercati"
 							value={drafts.squadraCercaGiocatore.ruoli_principali}
@@ -287,6 +323,8 @@ export default function AnnouncementDetailsForm({
 							required
 							error={errors.mainRoles}
 						/>
+						{announcementLocations}
+						<TextField id="team-player-group" label="Gruppo squadra" value={drafts.squadraCercaGiocatore.gruppo_squadra} onChange={(value) => updateDraft("squadraCercaGiocatore", "gruppo_squadra", value)} placeholder="Prima squadra, Allievi, Juniores, U15…" />
 						<MultiselectField
 							label="Ruoli specifici"
 							options={playerSpecificRoles}
@@ -325,20 +363,22 @@ export default function AnnouncementDetailsForm({
 				{profileType === "squadra" && teamSubtype === "cerca-staff" && (
 					<FieldGroup>
 						<FiguraProfessionaleMultiselectField label="Figure ricercate" value={drafts.squadraCercaStaff.figure_ricercate} onValueChange={(value) => updateDraft("squadraCercaStaff", "figure_ricercate", value)} required error={errors.professionalRole} />
+						<DescriptionField id="team-staff-requirements" label="Requisiti" value={drafts.squadraCercaStaff.requisiti} onChange={(value) => updateDraft("squadraCercaStaff", "requisiti", value)} required error={errors.requirements} placeholder="Qualifiche, esperienza e disponibilità richieste..." />
+						{announcementLocations}
 						<div className="grid gap-4 sm:grid-cols-2">
 							<TextField id="team-staff-sector" label="Gruppo squadra" value={drafts.squadraCercaStaff.settore} onChange={(value) => updateDraft("squadraCercaStaff", "settore", value)} placeholder="Prima squadra, Allievi, Juniores, U15…" />
 							<MoneyField id="team-staff-compensation" label="Compenso mensile" value={drafts.squadraCercaStaff.compenso_mensile} onChange={(value) => updateDraft("squadraCercaStaff", "compenso_mensile", value)} error={errors.monthlyCompensation} />
 						</div>
 						<TextField id="team-staff-season" label="Stagione" value={drafts.squadraCercaStaff.stagione} onChange={(value) => updateDraft("squadraCercaStaff", "stagione", value)} maxLength={80} placeholder="Es. 2026/2027" />
-						<DescriptionField id="team-staff-requirements" label="Requisiti" value={drafts.squadraCercaStaff.requisiti} onChange={(value) => updateDraft("squadraCercaStaff", "requisiti", value)} required error={errors.requirements} placeholder="Qualifiche, esperienza e disponibilità richieste..." />
 						<DescriptionField id="team-staff-description" label="Informazioni aggiuntive" value={drafts.squadraCercaStaff.descrizione_aggiuntiva} onChange={(value) => updateDraft("squadraCercaStaff", "descrizione_aggiuntiva", value)} placeholder="Impegno settimanale, ambiente..." />
 					</FieldGroup>
 				)}
 
 				{profileType === "squadra" && teamSubtype === "cerca-partite-amichevoli" && (
 					<FieldGroup>
-						<TextField id="team-match-group" label="Gruppo squadra" value={drafts.squadraCercaPartita.gruppo_squadra} onChange={(value) => updateDraft("squadraCercaPartita", "gruppo_squadra", value)} placeholder="Prima squadra, Allievi, Juniores, U15…" />
 						<TextField id="team-match-category" label="Categoria avversario cercata" value={drafts.squadraCercaPartita.categorie_avversario} onChange={(value) => updateDraft("squadraCercaPartita", "categorie_avversario", value)} required error={errors.matchCategories} placeholder="Inserisci la categoria" />
+						{announcementLocations}
+						<TextField id="team-match-group" label="Gruppo squadra" value={drafts.squadraCercaPartita.gruppo_squadra} onChange={(value) => updateDraft("squadraCercaPartita", "gruppo_squadra", value)} placeholder="Prima squadra, Allievi, Juniores, U15…" />
 						<div className="grid gap-4 sm:grid-cols-2">
 							<TextField id="team-match-from" label="Periodo dal" type="date" value={drafts.squadraCercaPartita.periodo_dal} onChange={(value) => updateDraft("squadraCercaPartita", "periodo_dal", value)} error={errors.periodFrom} />
 							<TextField id="team-match-to" label="Periodo al" type="date" value={drafts.squadraCercaPartita.periodo_al} onChange={(value) => updateDraft("squadraCercaPartita", "periodo_al", value)} error={errors.periodTo} />
@@ -367,6 +407,7 @@ export default function AnnouncementDetailsForm({
 				{profileType === "staff-sportivo" && (
 					<FieldGroup>
 						<TipologiaCalcioMultiselectField value={drafts.staffSportivo.tipologie_sport} onValueChange={(value) => updateDraft("staffSportivo", "tipologie_sport", value)} required error={errors.sports} />
+						{announcementLocations}
 						<CategorieCalcioMultiselectField label="Categoria/Settore cercato" items={STAFF_CATEGORY_GROUPS} optionValueAction={staffCategoryKey} formatValueAction={staffCategoryLabel} value={drafts.staffSportivo.categorie_ricercate} onValueChangeAction={(value) => updateDraft("staffSportivo", "categorie_ricercate", value)} anyExclusive error={errors.staffCategories} />
 						<Field data-invalid={Boolean(errors.staffTravel)}>
 							<FieldLabel htmlFor="staff-travel">Disponibilità agli spostamenti <OptionalLabel /></FieldLabel>
@@ -383,6 +424,7 @@ export default function AnnouncementDetailsForm({
 				{profileType === "arbitro" && (
 					<FieldGroup>
 						<TipologiaCalcioMultiselectField value={drafts.arbitro.tipologie_sport} onValueChange={(value) => updateDraft("arbitro", "tipologie_sport", value)} required error={errors.sports} />
+						{announcementLocations}
 						<div className="grid gap-4 sm:grid-cols-2">
 							<Field>
 								<FieldLabel htmlFor="referee-car">Automunito <OptionalLabel /></FieldLabel>
@@ -406,15 +448,17 @@ export default function AnnouncementDetailsForm({
 				{profileType === "servizi-consulenze" && (
 					<FieldGroup>
 						<FiguraProfessionaleMultiselectField label="Figure professionali" value={drafts.serviziConsulenze.figura_professionale} onValueChange={(value) => updateDraft("serviziConsulenze", "figura_professionale", value)} required error={errors.professionalRole} />
+						<DescriptionField id="service-presentation" label="Contenuto" value={drafts.serviziConsulenze.presentazione_servizi} onChange={(value) => updateDraft("serviziConsulenze", "presentazione_servizi", value)} required error={errors.servicePresentation} />
+						{announcementLocations}
 						<TipologiaCalcioMultiselectField value={drafts.serviziConsulenze.tipologie_sport} onValueChange={(value) => updateDraft("serviziConsulenze", "tipologie_sport", value)} />
 						<TextField id="service-specialization" label="Specializzazione" value={drafts.serviziConsulenze.specializzazione} onChange={(value) => updateDraft("serviziConsulenze", "specializzazione", value)} placeholder="Ambito o disciplina di specializzazione" />
-						<DescriptionField id="service-presentation" label="Contenuto" value={drafts.serviziConsulenze.presentazione_servizi} onChange={(value) => updateDraft("serviziConsulenze", "presentazione_servizi", value)} required error={errors.servicePresentation} />
 						<DescriptionField id="service-description" label="Promozione/offerta per la Community" value={drafts.serviziConsulenze.descrizione_aggiuntiva} onChange={(value) => updateDraft("serviziConsulenze", "descrizione_aggiuntiva", value)} />
 					</FieldGroup>
 				)}
 
 				{profileType === "creators" && (
 					<FieldGroup>
+						{announcementLocations}
 						<DescriptionField
 							id="creator-announcement-description"
 							label="Contenuto dell’annuncio"
@@ -436,6 +480,7 @@ export default function AnnouncementDetailsForm({
 							</Select>
 							{errors.sports && <FieldError>{errors.sports}</FieldError>}
 						</Field>
+						{announcementLocations}
 						<Field>
 							<FieldLabel htmlFor="tournament-registration">Modalità di iscrizione <OptionalLabel /></FieldLabel>
 							<Select value={drafts.torneoEvento.modalita_iscrizione || null} onValueChange={(value) => updateDraft("torneoEvento", "modalita_iscrizione", value ?? "")}>
@@ -495,7 +540,8 @@ export default function AnnouncementDetailsForm({
 									<FieldLabel htmlFor="facility-announcement-region">Regione <RequiredMark /></FieldLabel>
 									<Select value={locations[0]?.regione ?? null} onValueChange={(region) => onLocationsChange(region ? [{regione: region, citta: null}] : [])}>
 										<SelectTrigger id="facility-announcement-region" className="w-full" aria-required="true" aria-invalid={Boolean(errors.locations)}><SelectValue placeholder="Seleziona una regione" /></SelectTrigger>
-										<SelectContent>{REGIONI_ITALIANE.map(({nome}) => <SelectItem key={nome} value={nome}>{nome}</SelectItem>)}</SelectContent>
+										<SelectContent>{REGIONI_ITALIANE.filter(({nome}) => !allowedRegions || allowedRegions.includes(nome))
+											.map(({nome}) => <SelectItem key={nome} value={nome}>{nome}</SelectItem>)}</SelectContent>
 									</Select>
 								</Field>
 								<Field data-invalid={Boolean(errors.locations && locations[0]?.regione)}>
@@ -516,61 +562,43 @@ export default function AnnouncementDetailsForm({
 						<DescriptionField id="facility-description" label="Informazioni aggiuntive" value={drafts.campoImpianto.descrizione_aggiuntiva} onChange={(value) => updateDraft("campoImpianto", "descrizione_aggiuntiva", value)} placeholder="Descrivi tipologia del terreno, dimensioni, presenza porte/attrezzatura..." />
 					</FieldGroup>
 				)}
+
+				<FieldGroup>
+					<Field data-invalid={Boolean(errors.title)}>
+						<div className="flex items-center justify-between gap-3">
+							<FieldLabel htmlFor="announcement-title">Titolo annuncio <OptionalLabel /></FieldLabel>
+							<span className="text-xs text-muted-foreground">{announcementTitle.length}/50</span>
+						</div>
+						<Input
+							id="announcement-title"
+							value={announcementTitle}
+							onChange={(event) => onAnnouncementTitleChange(event.target.value.slice(0, 50))}
+							maxLength={50}
+							placeholder="Lascia vuoto per usare il titolo predefinito"
+							aria-invalid={Boolean(errors.title)}
+						/>
+						{errors.title && <FieldError>{errors.title}</FieldError>}
+					</Field>
+				</FieldGroup>
 			</FieldSet>}
 
-			{section !== "details" && <><FieldSet>
-				<FieldLegend variant="label" className="field-legend-title mb-1.5">Contenuti aggiuntivi</FieldLegend>
-				<FieldDescription>Tutti questi campi sono facoltativi e vengono pubblicati insieme all’annuncio.</FieldDescription>
-				<FieldGroup>
-					<LinkAnnuncioField
-						idPrefix="announcement"
-						value={extras.genericLink}
-						onValueChange={(genericLink) => onExtrasChange((previous) => ({...previous, genericLink}))}
-						error={errors.genericLink}
-					/>
-					<ImmagineAnnuncioField idPrefix="announcement" value={image} onValueChangeAction={onImageChange} />
-				</FieldGroup>
-			</FieldSet>
-
-			<FieldSet>
-				<FieldLegend variant="label" className="field-legend-title mb-1.5">
-					Contatti pubblici per questo annuncio {registered ? <OptionalLabel /> : <RequiredMark />}
-				</FieldLegend>
-				<FieldDescription>
-					{registered ? "Puoi lasciare vuoti i recapiti pubblici e ricevere manifestazioni di interesse." : "Inserisci almeno un indirizzo email o un recapito telefonico."}
-				</FieldDescription>
-				<Field data-invalid={Boolean(errors.contacts)}>
-					<FieldGroup className="grid gap-4 sm:grid-cols-2">
-						<FieldGroup className="gap-4">
-							<Field data-invalid={Boolean(errors.contacts || errors.email)}>
-								<FieldLabel htmlFor="announcement-contact-email" className="flex items-center gap-2"><MailIcon className="size-4" /> Email <OptionalLabel value="facoltativa" /></FieldLabel>
-								<Input id="announcement-contact-email" type="email" maxLength={254} value={contacts.email} onChange={(event) => onContactsChange((previous) => ({...previous, email: event.target.value}))} placeholder="nome@email.it" aria-invalid={Boolean(errors.contacts || errors.email)} />
-								{errors.email && <FieldError>{errors.email}</FieldError>}
-							</Field>
-							<Field data-invalid={Boolean(errors.contacts || errors.phone)}>
-								<FieldLabel htmlFor="announcement-contact-phone" className="flex items-center gap-2"><PhoneIcon className="size-4" /> Telefono <OptionalLabel value="facoltativo" /></FieldLabel>
-								<Input id="announcement-contact-phone" type="tel" maxLength={40} value={contacts.phone} onChange={(event) => onContactsChange((previous) => ({...previous, phone: event.target.value}))} placeholder="+39 333 123 4567" aria-invalid={Boolean(errors.contacts || errors.phone)} />
-								{errors.phone && <FieldError>{errors.phone}</FieldError>}
-							</Field>
+			{section !== "details" && (
+				<>
+					{showPrivateContacts && <PrivateContactFields contacts={contacts} onContactsChange={onContactsChange} showMinorContactNotice={showMinorContactNotice} errors={errors} />}
+					<FieldSet>
+						<FieldLegend variant="label" className="field-legend-title mb-1.5">Contenuti aggiuntivi</FieldLegend>
+						<FieldDescription>Tutti questi campi sono facoltativi e vengono pubblicati insieme all’annuncio.</FieldDescription>
+						<FieldGroup>
+							<LinkAnnuncioField
+								idPrefix="announcement"
+								value={extras.genericLink}
+								onValueChange={(genericLink) => onExtrasChange((previous) => ({...previous, genericLink}))}
+								error={errors.genericLink}
+							/>
+							<ImmagineAnnuncioField idPrefix="announcement" value={image} onValueChangeAction={onImageChange} />
 						</FieldGroup>
-						<Field data-invalid={Boolean(errors.contactRole)}>
-							<FieldLabel htmlFor="announcement-contact-role">Referente / ruolo contatto <OptionalLabel /></FieldLabel>
-							<Input id="announcement-contact-role" maxLength={120} value={contacts.contactRole ?? ""} onChange={(event) => onContactsChange((previous) => ({...previous, contactRole: event.target.value}))} placeholder="Es. Mister, segreteria, genitore" aria-invalid={Boolean(errors.contactRole)} />
-							{errors.contactRole && <FieldError>{errors.contactRole}</FieldError>}
-						</Field>
-					</FieldGroup>
-					{errors.contacts && <FieldError>{errors.contacts}</FieldError>}
-				</Field>
-				{showMinorContactNotice && (
-					<FieldDescription className="mt-2">
-						Se sei minorenne, inserisci il numero di telefono o l’indirizzo e-mail di un genitore/tutore con la sua autorizzazione.
-					</FieldDescription>
-				)}
-			</FieldSet>
-
-			</>}
-			{section !== "contacts" && !(profileType === "squadra" && teamSubtype === "cerca-sponsor") && (
-				<ProfileLocationsField idPrefix="announcement-locations" value={locations} onValueChange={onLocationsChange} allowedRegions={allowedRegions} label={profileType === "creators" ? "Di che zona/e ti occupi" : profileType === "torneo-evento" ? "Zona/e di svolgimento per questo torneo" : "Zone di ricerca"} required error={errors.locations ?? null} />
+					</FieldSet>
+				</>
 			)}
 		</FieldGroup>
 	);

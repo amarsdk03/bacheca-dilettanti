@@ -1,3 +1,4 @@
+import {scopedProfileImageUrl} from "@/features/profilo/profile-image";
 import {professionalAllowedRegions} from "@/features/profilo/professional-regions";
 import "server-only";
 import {stateForProfile} from "@bacheca/announcements/features/profilo/profile-state";
@@ -17,6 +18,7 @@ import {
 import {createProfileSocialLinks, profileSocialLinksFromRows,} from "@/features/profilo/profile-social-links";
 import {profileImageMapKey, resolvedProfileImageUrl,} from "@/features/profilo/profile-image";
 import {loadProfileImageUrlMap} from "@/features/profilo/server/profile-images";
+import {loadTeamSponsors} from "@/features/profilo/server/team-sponsors";
 import type {ManagedAnnouncement, ProfileDashboardData,} from "@/features/profilo/types";
 import {createAdminClient} from "@/lib/supabase/admin";
 import {ordinaTipologieCalcio} from "@/features/pubblica-annuncio/types/tipologie-calcio";
@@ -371,6 +373,7 @@ export async function getProfileDashboardData(
 			mainImageUrl: null,
 			hasMainImage: false,
 			profiles: [],
+			profileReminders: [],
 			restrictedProfileAccess: [],
 			professionalRegions: [],
 			drafts,
@@ -394,6 +397,7 @@ export async function getProfileDashboardData(
 		professionalResult,
 		creatorResult,
 		restrictedAccessResult,
+		remindersResult,
 		locationResult,
 		socialLinksResult,
 		profileImages,
@@ -410,6 +414,7 @@ export async function getProfileDashboardData(
 		supabase.from("profilo_servizi_consulenze").select("*").eq("uuid_profilo", baseProfile.uuid).eq("nascosto", false).maybeSingle(),
 		supabase.from("profilo_creator").select("*").eq("uuid_profilo", baseProfile.uuid).eq("nascosto", false).maybeSingle(),
 		admin.from("restricted_profile_access").select("profile_type, allowed_regions").eq("profile_id", baseProfile.uuid),
+		supabase.rpc("list_registration_profile_reminders_v1", {p_profile_id: baseProfile.uuid}),
 		supabase.from("localita_profilo").select("id, id_sottoprofilo, sottoprofilo, regione, citta").eq("uuid_profilo", baseProfile.uuid).order("id"),
 		admin.from("link_social_profilo").select("id_sottoprofilo, sottoprofilo, piattaforma, sublink").eq("uuid_profilo", baseProfile.uuid).in("piattaforma", ["website", "instagram", "facebook", "youtube", "linkedin"]),
 		loadProfileImageUrlMap(admin, [baseProfile.uuid]),
@@ -427,6 +432,8 @@ export async function getProfileDashboardData(
 	queryFailed(professionalResult.error, "profilo_servizi_consulenze");
 	queryFailed(creatorResult.error, "profilo_creator");
 	queryFailed(restrictedAccessResult.error, "restricted_profile_access");
+	if (remindersResult.error) console.error("[profile-dashboard] Registration reminders unavailable", {code: remindersResult.error.code});
+	const profileReminders = (remindersResult.data ?? []).map(row => row.profile_type).filter(isProfileType);
 	queryFailed(locationResult.error, "localita_profilo");
 	queryFailed(socialLinksResult.error, "link_social_profilo");
 
@@ -472,7 +479,7 @@ export async function getProfileDashboardData(
 	if (facilityResult.data) activeRows.set("campi-impianti-sportivi", facilityResult.data);
 	if (professionalResult.data) activeRows.set("servizi-consulenze", professionalResult.data);
 	if (creatorResult.data) activeRows.set("creators", creatorResult.data);
-	const mainImageUrl = firstText(baseProfile.link_foto_profilo);
+	const mainImageUrl = scopedProfileImageUrl(baseProfile.uuid, "main", firstText(baseProfile.link_foto_profilo));
 
 	const profiles = PROFILE_OPTIONS.flatMap(({value}) => {
 		const row = activeRows.get(value);
@@ -490,12 +497,14 @@ export async function getProfileDashboardData(
 
 	return {
 		interactions,
+		teamSponsors: teamResult.data ? await loadTeamSponsors(createAdminClient(), baseProfile.uuid, userId) : undefined,
 		newsletterSubscribed,
 		invitationCode: preferences.codice_invito,
 		confirmedInvitations: confirmedInvitations ?? 0,
 		mainImageUrl,
 		hasMainImage: Boolean(mainImageUrl),
 		profiles,
+		profileReminders,
 		professionalRegions: professionalAllowedRegions(restrictedAccessResult.data?.find(row => row.profile_type === "servizi-consulenze")?.allowed_regions),
 		restrictedProfileAccess: (restrictedAccessResult.data ?? []).flatMap(({profile_type}) => profile_type === "servizi-consulenze" || profile_type === "creators" ? [profile_type] : []),
 		drafts,

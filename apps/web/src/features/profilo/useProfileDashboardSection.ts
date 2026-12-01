@@ -1,12 +1,8 @@
 "use client";
 
 import {useEffect, useState} from "react";
+import {isDashboardSection, resolveDashboardSection} from "./profile-dashboard-section";
 import type {ProfileDashboardSection} from "./types";
-
-function isDashboardSection(value: string | null): value is ProfileDashboardSection {
-	return value === "profilo" || value === "annunci" || value === "salvati"
-		|| value === "relazioni" || value === "impostazioni" || value === "info";
-}
 
 export function useProfileDashboardSection(initialSection: ProfileDashboardSection) {
 	const [section, setSection] = useState(initialSection);
@@ -14,8 +10,7 @@ export function useProfileDashboardSection(initialSection: ProfileDashboardSecti
 	useEffect(() => {
 		const restoreSection = () => {
 			const params = new URLSearchParams(window.location.search);
-			const value = params.get("sezione");
-			setSection(params.get("password") === "aggiornata" ? "impostazioni" : isDashboardSection(value) ? value : "profilo");
+			setSection(resolveDashboardSection(params.get("sezione"), params.get("password") === "aggiornata"));
 		};
 		window.addEventListener("popstate", restoreSection);
 		return () => window.removeEventListener("popstate", restoreSection);

@@ -19,6 +19,7 @@ function sourceLoader(overrides = {}) {
 		new Function("require", "module", "exports", outputText)(name => {
 			if (Object.hasOwn(overrides, name)) return overrides[name];
 			if (name === "server-only") return {};
+			if (name === "@/features/interessi/server/card-actions") return {};
 			if (!name.startsWith("@/") && !name.startsWith(".")) return require(name);
 			const base = name.startsWith("@/") ? path.join(root, "apps/web/src", name.slice(2)) : path.resolve(path.dirname(file), name);
 			return load([base, `${base}.ts`, `${base}.tsx`].find(existsSync));
@@ -30,10 +31,11 @@ function sourceLoader(overrides = {}) {
 
 test("homepage totals count only public listings and aggregate all four team searches", async () => {
 	const teamTypes = ["giocatore", "staff", "partita", "sponsor"].map(type => `annuncio_squadra_cerca_${type}`);
-	const visible = type => ({tipologia_annuncio: type, stato_annuncio: "pubblicato", nascosto: false, privato: false, eliminato_il: null});
+	const visible = type => ({tipologia_annuncio: type, stato_annuncio: "pubblicato", nascosto: false, privato: false, eliminato_il: null, profile_admin_hidden: false});
 	const rows = [visible("annuncio_giocatore"), ...teamTypes.map(visible), visible("annuncio_torneo_evento"),
 		{...visible("annuncio_giocatore"), nascosto: true}, {...visible("annuncio_giocatore"), privato: true},
-		{...visible("annuncio_giocatore"), eliminato_il: "2026-01-01"}, {...visible("annuncio_giocatore"), stato_annuncio: "in_revisione"}];
+		{...visible("annuncio_giocatore"), eliminato_il: "2026-01-01"}, {...visible("annuncio_giocatore"), stato_annuncio: "in_revisione"},
+		{...visible("annuncio_giocatore"), profile_admin_hidden: true}];
 	let failType;
 	const load = sourceLoader({"@/lib/supabase/admin": {createAdminClient: () => ({from(table) {
 		assert.equal(table, "annuncio");
@@ -150,22 +152,8 @@ test("changing either directory type keeps region and search while resetting pag
 	}
 });
 
-test("announcement contacts offer the existing interest trigger only when contacts are absent", () => {
-	const load = sourceLoader({"@/features/interessi/InterestDialog": {InterestDialogTrigger: () => React.createElement("button", null, "Manifesta interesse")}});
-	const Contacts = load("apps/web/src/features/annunci/components/details/AnnouncementDetailsContacts.tsx").default;
-	const render = props => renderToStaticMarkup(React.createElement(Contacts, {contacts: [], unavailable: false, authenticated: true, returnTo: "/dettagli-annuncio?id=test", ...props}));
-	assert.match(render(), /Manifesta interesse/);
-	assert.match(render({authenticated: false}), /Manifesta interesse/);
-	assert.doesNotMatch(render({unavailable: true}), /Manifesta interesse/);
-	assert.match(render({unavailable: true}), /Contatti temporaneamente non disponibili/);
-	const contacts = [{kind: "email", label: "Email", value: "test@example.com", href: "mailto:test@example.com"}];
-	assert.doesNotMatch(render({contacts}), /Manifesta interesse/);
-	assert.match(render({contacts}), /mailto:test@example.com/);
-	assert.doesNotMatch(render({contacts, authenticated: false}), /mailto:|Manifesta interesse/);
-});
-
 test("announcement header and contacts share one dialog context and respect unavailable or unlisted targets", async () => {
-	let lookups = 0, contextStatus = "guest", Trigger;
+	let lookups = 0, contextStatus = "bacheca", Trigger;
 	const load = sourceLoader({
 		"next/navigation": {useRouter: () => ({refresh() {}})},
 		"./server/queries": {getInterestContext: async target => {lookups++; assert.deepEqual(target, {kind: "annuncio", id: "test"}); return {status: contextStatus};}},
@@ -190,10 +178,10 @@ test("announcement header and contacts share one dialog context and respect unav
 	const wrapper = Layout(props);
 	const html = renderToStaticMarkup(await wrapper.type(wrapper.props));
 	assert.equal(lookups, 1);
-	assert.equal((html.match(/Manifesta interesse/g) ?? []).length, 2);
+	assert.equal((html.match(/Contatti per questo annuncio/g) ?? []).length, 2);
 	contextStatus = "unavailable";
 	const unavailableWrapper = Layout(props);
-	assert.doesNotMatch(renderToStaticMarkup(await unavailableWrapper.type(unavailableWrapper.props)), /Manifesta interesse/);
+	assert.doesNotMatch(renderToStaticMarkup(await unavailableWrapper.type(unavailableWrapper.props)), /Contatti per questo annuncio|Manifesta interesse/);
 	const before = lookups;
 	const preview = renderToStaticMarkup(Layout({...props, announcement: {...announcement, isListed: false}}));
 	assert.equal(lookups, before);

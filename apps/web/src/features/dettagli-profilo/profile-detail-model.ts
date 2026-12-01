@@ -32,7 +32,6 @@ interface ProfileDetailBase {
 	officialVerified: boolean;
 	primary: boolean;
 	availabilityLabel: string | null;
-	contacts?: {email: string | null; phone: string | null} | null;
 	socialLinks: ProfileSocialLinks;
 	announcements: AnnouncementDirectoryItem[];
 	announcementsUnavailable: boolean;
@@ -91,6 +90,7 @@ export type GenericProfileDetail<Type extends NonPlayerProfileType = NonPlayerPr
 	fields: ProfileDetailField[];
 	experiences: PublicProfileExperience[];
 	qualifications?: PublicProfileExperience[];
+	sponsors?: {id: string; name: string; link: string | null; imageUrl: string}[];
 };
 
 export type ProfileDetail = PlayerProfileDetail | {

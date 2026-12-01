@@ -1,3 +1,4 @@
+import {publicContactText, publicContactUrl} from "@bacheca/announcements/features/annunci/public-contact-text";
 import "server-only";
 import {randomUUID} from "node:crypto";
 import type {Json} from "@bacheca/database";
@@ -22,6 +23,11 @@ import {
 } from "../contracts";
 import type {AnnouncementDetail} from "../../annunci/contracts";
 
+function publicPublication(value: unknown) {
+ const record = parsePublication(value);
+ return {...record, text: publicContactText(record.text), title: publicContactText(record.title), url: publicContactUrl(record.url)};
+}
+
 export type DistributionDetail = {detail:AnnouncementDetail|null; sourceHash:string|null; record:Publication|null; sourceHere:boolean; generated:ReturnType<typeof generateWhatsAppMessage>|null; history:{version:number;createdAt:string;text:string;url:string|null;confirmed:boolean;manual:boolean}[]};
 type Client=ClaimsClient&{rpc(name:"admin_distribution_read_v1"|"admin_distribution_write_v1",args:Record<string,Json>):PromiseLike<{data:unknown;error:unknown}>};
 export function createDistributionService(deps:{client():Promise<Client>; failure?(action:"distribution.save"|"distribution.channel_save",id:string|null,code:string,correlationId:string):Promise<unknown>; log?(correlationId:string):void}) {
@@ -37,16 +43,17 @@ export function createDistributionService(deps:{client():Promise<Client>; failur
     } catch {deps.log?.(correlationId);return{status:"unavailable",correlationId};}
   }
   return {
-    async list(raw:unknown):Promise<Result<Page<QueueItem|Publication|Channel>>>{let q;try{q=parseQuery(raw);}catch{return{status:"invalid"};}return call(false,q.view,q,v=>q.view==="queue"?parsePage(v,parseQueueItem):q.view==="channels"?parsePage(v,parseChannel):parsePage(v,parsePublication));},
+    async list(raw:unknown):Promise<Result<Page<QueueItem|Publication|Channel>>>{let q;try{q=parseQuery(raw);}catch{return{status:"invalid"};}return call(false,q.view,q,v=>q.view==="queue"?parsePage(v,parseQueueItem):q.view==="channels"?parsePage(v,parseChannel):parsePage(v,publicPublication));},
     async choices(announcementId?:string):Promise<Result<Channel[]>> {if(announcementId!==undefined&&!canonicalUuid(announcementId))return{status:"invalid"};return call(false,"choices",announcementId?{announcementId}:{},v=>{if(!Array.isArray(v)||v.length>200)throw Error();return v.map(parseChannel);});},
     async detail(raw:unknown):Promise<Result<DistributionDetail>> {let q;try{q=parseDetailInput(raw);}catch{return{status:"invalid"};}return call(false,"detail",q,v=>{
       if(!record(v)||typeof v.sourceHere!=="boolean"||!(v.sourceHash===null||typeof v.sourceHash==="string"&&/^[a-f0-9]{64}$/.test(v.sourceHash))||!Array.isArray(v.history)||v.history.length>30)throw Error();
       const detail=v.detail===null?null:record(v.detail)&&record(v.detail.summary)&&typeof v.detail.summary.id==="string"?parseDetailResponse(v.detail,v.detail.summary.id):null;
       if(v.detail!==null&&!detail)throw Error();
-      return{detail,sourceHash:v.sourceHash as string|null,record:v.record===null?null:parsePublication(v.record),sourceHere:v.sourceHere,generated:detail?generateWhatsAppMessage(detail,`https://www.bachecadilettanti.it/dettagli-annuncio?id=${detail.summary.id}`):null,history:v.history.map(h=>{if(!record(h)||typeof h.version!=="number"||!Number.isInteger(h.version)||typeof h.createdAt!=="string"||!Number.isFinite(Date.parse(h.createdAt))||typeof h.text!=="string"||h.text.length>50000||!(h.url===null||typeof h.url==="string")||typeof h.confirmed!=="boolean"||typeof h.manual!=="boolean")throw Error();return {version:h.version,createdAt:h.createdAt,text:h.text,url:h.url as string|null,confirmed:h.confirmed,manual:h.manual};})};
+      return{detail,sourceHash:v.sourceHash as string|null,record:v.record===null?null:publicPublication(v.record),sourceHere:v.sourceHere,generated:detail?generateWhatsAppMessage(detail,`https://www.bachecadilettanti.it/dettagli-annuncio?id=${detail.summary.id}`):null,history:v.history.map(h=>{if(!record(h)||typeof h.version!=="number"||!Number.isInteger(h.version)||typeof h.createdAt!=="string"||!Number.isFinite(Date.parse(h.createdAt))||typeof h.text!=="string"||h.text.length>50000||!(h.url===null||typeof h.url==="string")||typeof h.confirmed!=="boolean"||typeof h.manual!=="boolean")throw Error();return {version:h.version,createdAt:h.createdAt,text:publicContactText(h.text),url:typeof h.url === "string" ? publicContactUrl(h.url) : null,confirmed:h.confirmed,manual:h.manual};})};
     });},
     async write(op:"save"|"channel_save",raw:unknown):Promise<Result<{id:string}>> {let input;try{input=op==="save"?parseSave(raw):parseChannelInput(raw);}catch{return{status:"invalid"};}
-      const result=await call(true,op,input,v=>{if(!record(v)||typeof v.id!=="string"||!/^[a-f0-9-]{36}$/.test(v.id))throw Error();return{id:v.id};});
+      const safeInput = "text" in input ? {...input, text:publicContactText(input.text), url:input.url ? publicContactUrl(input.url) : input.url} : input;
+      const result=await call(true,op,safeInput,v=>{if(!record(v)||typeof v.id!=="string"||!/^[a-f0-9-]{36}$/.test(v.id))throw Error();return{id:v.id};});
       if(result.status!=="ok"&&deps.failure){const codes={invalid:"VALIDATION_FAILED",denied:"ACCESS_DENIED",not_found:"RESOURCE_NOT_FOUND",conflict:"STATE_CONFLICT",unavailable:"OPERATION_FAILED",not_allowed:"VALIDATION_FAILED",source_exists:"STATE_CONFLICT",confirmation_required:"VALIDATION_FAILED"};try{await deps.failure(op==="save"?"distribution.save":"distribution.channel_save","recordId"in input?input.recordId??null:"id"in input?input.id??null:null,codes[result.status],result.correlationId??randomUUID());}catch{}}
       return result;
     },

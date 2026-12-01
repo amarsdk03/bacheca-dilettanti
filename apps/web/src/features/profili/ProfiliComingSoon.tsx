@@ -1,3 +1,4 @@
+import {isSuspendedProfile} from "@/features/category-availability";
 import {Card, CardDescription, CardHeader, CardTitle} from "@/components/ui/card";
 import {PROFILE_OPTIONS, type ProfileType} from "@/features/profilo/profile-model";
 
@@ -28,7 +29,7 @@ export default function ProfiliComingSoon() {
 					</p>
 				</header>
 				<ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-					{PROFILE_OPTIONS.map(({value, label, icon: Icon}) => (
+					{PROFILE_OPTIONS.filter(option => !isSuspendedProfile(option.value)).map(({value, label, icon: Icon}) => (
 						<li key={value}>
 							<Card className="h-full">
 								<CardHeader className="gap-3">

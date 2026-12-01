@@ -1,5 +1,6 @@
 "use server";
 
+import {isSuspendedProfile, suspensionMessage} from "@/features/category-availability";
 import "server-only";
 
 import {createHash} from "node:crypto";
@@ -28,6 +29,7 @@ import {parsePublishPayload, PublishPayloadError,} from "@/features/pubblica-ann
 import {EMAIL_PATTERN} from "@/features/pubblica-annuncio/types/pubblicaAnnuncio";
 import {
 	ANNOUNCEMENT_IMAGE_MIME_TYPES,
+	detectAnnouncementImageMime,
 	MAX_ANNOUNCEMENT_IMAGE_BYTES,
 } from "@/features/pubblica-annuncio/types/announcementExtras";
 import {getRegistrationEmailIdentity, setAuthEmailFlow,} from "@/features/registrati/server/email-identity";
@@ -63,13 +65,6 @@ interface UploadedAnnouncementImage {
 	newlyUploaded: boolean;
 }
 
-function detectedImageType(bytes: Uint8Array): UploadedAnnouncementImage["mimeType"] | null {
-	if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a) return "image/png";
-	if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
-	if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP") return "image/webp";
-	return null;
-}
-
 async function uploadAnnouncementImage(
 	file: File | null,
 	authUserId: string,
@@ -81,7 +76,7 @@ async function uploadAnnouncementImage(
 	}
 
 	const bytes = new Uint8Array(await file.arrayBuffer());
-	const mimeType = detectedImageType(bytes);
+	const mimeType = detectAnnouncementImageMime(bytes);
 	if (!mimeType || mimeType !== file.type) {
 		throw new PublishPayloadError("Il contenuto dell’immagine non corrisponde al formato dichiarato.", 3);
 	}
@@ -381,6 +376,7 @@ export async function publishAnnouncement(
 		}
 		const rawPayload = JSON.parse(serializedPayload) as PublishAnnouncementPayload;
 		payload = parsePublishPayload(rawPayload, Boolean(account.registeredAt));
+		if (isSuspendedProfile(payload.profileType)) return {status: "error", step: 1, message: suspensionMessage};
 	} catch (error) {
 		if (error instanceof PublishPayloadError) {
 			return {status: "error", step: error.step, message: error.message};
@@ -467,7 +463,8 @@ export async function publishAnnouncement(
 				image_mime: uploadedImage?.mimeType ?? null,
 			},
 		} as unknown as Json;
-		const {data, error} = await supabase.rpc("publish_announcement_v3", {
+		const {data, error} = await supabase.rpc("publish_announcement_v4", {
+			p_save_contacts: payload.saveContacts,
 			p_submission_id: payload.submissionId,
 			p_payload: rpcPayload,
 			p_terms_version: TERMS_VERSION,

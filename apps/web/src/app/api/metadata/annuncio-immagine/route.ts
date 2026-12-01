@@ -1,3 +1,5 @@
+import {createClient} from "@/lib/supabase/server";
+import {availableAnnouncementTypes} from "@/features/category-availability";
 import {isValidAnnouncementId} from "@/features/annunci/announcement-model";
 import {createAdminClient} from "@/lib/supabase/admin";
 
@@ -10,13 +12,16 @@ export async function GET(request: Request) {
 	if (!id || !isValidAnnouncementId(id)) return new Response(null, {status: 404, headers: CACHE_HEADERS});
 
 	const admin = createAdminClient();
-	const {data: announcement, error} = await admin
+	const ownerView = new URL(request.url).searchParams.get("owner") === "1";
+	const reader = ownerView ? await createClient() : admin;
+	const query = reader
 		.from("annuncio")
-		.select("stato_annuncio, nascosto, privato, tipologia_annuncio, localita_annuncio(regione), media_annuncio(formato_media, link_media)")
-		.is("eliminato_il", null).eq("profile_admin_hidden", false).eq("uuid", id)
-		.maybeSingle();
+		.select("tipologia_annuncio, media_annuncio(formato_media, link_media)")
+		.is("eliminato_il", null).eq("uuid", id);
+	// The session client is restricted to owned announcements by RLS.
+	const authorized = ownerView ? query : query.eq("profile_admin_hidden", false).in("tipologia_annuncio", availableAnnouncementTypes);
+	const {data: announcement, error} = await authorized.maybeSingle();
 	if (error || !announcement) return new Response(null, {status: 404, headers: CACHE_HEADERS});
-	if (announcement.tipologia_annuncio === "annuncio_servizi_consulenze" && announcement.localita_annuncio.length === 0) return new Response(null, {status: 404, headers: CACHE_HEADERS});
 
 	const media = (Array.isArray(announcement.media_annuncio)
 		? announcement.media_annuncio

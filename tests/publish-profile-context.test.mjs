@@ -38,6 +38,10 @@ function sourceLoader(overrides = {}) {
 
 function createSupabaseMock(rowsByTable) {
 	return {
+		async rpc(name) {
+			assert.equal(name, "my_publication_contacts");
+			return {data: [{profile_type: "giocatore", email: "sender@example.test"}], error: null};
+		},
 		from(table) {
 			const filters = [];
 			const query = {
@@ -68,14 +72,14 @@ async function getEnabledProfileTypes(rowsByTable) {
 	return context;
 }
 
-test("enabledProfileTypes include active Creators and Servizi e consulenze profiles", async () => {
+test("publication excludes suspended types even for accounts holding their grants", async () => {
 	const context = await getEnabledProfileTypes({
 		profilo_creator: [{id: 1, uuid_profilo: "profile-1", nascosto: false}],
 		profilo_servizi_consulenze: [{id: 2, uuid_profilo: "profile-1", nascosto: false}],
 		restricted_profile_access: [{profile_id: "profile-1", profile_type: "creators"}, {profile_id: "profile-1", profile_type: "servizi-consulenze"}],
 	});
 
-	assert.deepEqual(context.enabledProfileTypes, ["servizi-consulenze", "creators"]);
+	assert.deepEqual(context.enabledProfileTypes, []);
 	assert.deepEqual(context.authorizedRestrictedProfileTypes, ["creators", "servizi-consulenze"]);
 });
 
@@ -85,6 +89,7 @@ test("enabledProfileTypes omit absent or hidden profiles and keep existing activ
 		profilo_creator: [{id: 4, uuid_profilo: "profile-1", nascosto: true}],
 	});
 
+	assert.equal(context.contactDefaults.giocatore.email, "sender@example.test");
 	assert.deepEqual(context.enabledProfileTypes, ["giocatore"]);
 	assert.deepEqual(context.authorizedRestrictedProfileTypes, []);
 });

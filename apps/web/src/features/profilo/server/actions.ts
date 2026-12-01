@@ -1,5 +1,6 @@
 "use server";
 
+import {isSuspendedProfile, availableAnnouncementTypes, suspensionMessage} from "@/features/category-availability";
 import "server-only";
 
 import {revalidatePath} from "next/cache";
@@ -22,6 +23,7 @@ import {
 import {
 	isProfileImageScope,
 	PROFILE_IMAGE_FALLBACK_LINK,
+	profileImageHref,
 	PROFILE_IMAGE_MEDIA_FORMAT,
 	PROFILE_IMAGES_BUCKET,
 	type ProfileImageScope,
@@ -37,6 +39,8 @@ import {createAdminClient} from "@/lib/supabase/admin";
 import {createClient} from "@/lib/supabase/server";
 import type {Json} from "@/server/supabase";
 import {removeUnreferencedAnnouncementImages} from "@/features/pubblica-annuncio/server/image-cleanup";
+import {parseTeamSponsorSave} from "@/features/profilo/team-sponsors";
+import {cleanupTeamSponsorImages, verifyTeamSponsorImages} from "@/features/profilo/server/team-sponsors";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PROFILE_TABLE_BY_TYPE = {
@@ -115,6 +119,10 @@ function imageErrorMessage(error: unknown) {
 }
 
 function profileRpcErrorMessage(message: string) {
+	if (message.includes("TEAM_SPONSOR_CONFLICT")) return "Gli sponsor sono cambiati. Chiudi l’editor e riapri il profilo per caricare i dati aggiornati.";
+	if (message.includes("INVALID_TEAM_SPONSOR_IMAGE")) return "Una delle immagini non è valida o il caricamento è scaduto. Selezionala di nuovo.";
+	if (message.includes("INVALID_TEAM_SPONSORS")) return "Controlla i dati degli sponsor e riprova.";
+	if (message.includes("TEAM_SPONSOR_NOT_AVAILABLE")) return "La squadra non è disponibile per modificare gli sponsor.";
 	const fieldError = profileFieldsDatabaseErrorMessage(message);
 	if (fieldError) return fieldError;
 	if (message.includes("PROFILE_ACCESS_DENIED")) {
@@ -160,6 +168,7 @@ export async function saveProfileImage(
 	rawScope: unknown,
 	formData: FormData,
 ): Promise<ProfileImageMutationResult> {
+	if (isSuspendedProfile(rawScope)) return {status: "error", message: suspensionMessage};
 	if (!isProfileImageScope(rawScope)) {
 		return {status: "error", message: "La tipologia di profilo non è valida."};
 	}
@@ -185,15 +194,16 @@ export async function saveProfileImage(
 		if (previousResult.error) throw previousResult.error;
 		const previous = previousResult.data;
 		const scopePath = rawScope === "main" ? "principale" : rawScope;
-		uploadedPath = `${profile.uuid}/${scopePath}/${randomUUID()}.webp`;
+		const revision = randomUUID();
+		uploadedPath = `${profile.uuid}/${scopePath}/${revision}.webp`;
 		const bucket = admin.storage.from(PROFILE_IMAGES_BUCKET);
 		const {error: uploadError} = await bucket.upload(uploadedPath, bytes, {
 			contentType: "image/webp",
-			cacheControl: "31536000",
+			cacheControl: "0",
 			upsert: false,
 		});
 		if (uploadError) throw uploadError;
-		const imageUrl = bucket.getPublicUrl(uploadedPath).data.publicUrl;
+		const imageUrl = profileImageHref(profile.uuid, rawScope, revision);
 
 		let metadataError: {message: string} | null = null;
 		let insertedMetadataId: number | null = null;
@@ -258,6 +268,7 @@ export async function saveProfileImage(
 export async function removeProfileImage(
 	rawScope: unknown,
 ): Promise<ProfileImageMutationResult> {
+	if (isSuspendedProfile(rawScope)) return {status: "error", message: suspensionMessage};
 	if (!isProfileImageScope(rawScope)) {
 		return {status: "error", message: "La tipologia di profilo non è valida."};
 	}
@@ -324,8 +335,17 @@ export async function saveProfile(
 	const userId = account.authUserId;
 
 	let normalized;
+	const rawSponsors = payload?.sponsors;
+	const sponsors = rawSponsors === undefined ? null : parseTeamSponsorSave(rawSponsors);
+	if (rawSponsors !== undefined && (!sponsors || payload.type !== "squadra")) {
+		return {status: "error", message: "Controlla i dati degli sponsor e riprova."};
+	}
 	try {
-		normalized = parseProfileEditorPayload(payload);
+		const profilePayload = rawSponsors === undefined ? payload : {
+			type: payload.type, draft: payload.draft, locations: payload.locations, socialLinks: payload.socialLinks,
+		};
+		normalized = parseProfileEditorPayload(profilePayload);
+		if (isSuspendedProfile(normalized.type)) return {status: "error", message: suspensionMessage};
 	} catch (error) {
 		if (error instanceof RegistrationPayloadError) {
 			return {status: "error", message: error.message};
@@ -368,20 +388,31 @@ export async function saveProfile(
 				return {status: "error", message: "Questa tipologia sarà disponibile prossimamente."};
 			}
 		}
-		const {error} = await admin.rpc("save_owned_subprofile_with_social_links_v1", {
-			p_user_id: userId,
-			p_profile_type: normalized.type,
+		const profileArgs = {
 			p_draft: normalized.draft as Json,
 			p_locations: normalized.locations as Json,
 			p_social_links: normalized.socialLinks as Json,
-		});
+		};
+		const {error} = sponsors
+			? await admin.rpc("save_team_with_sponsors_v1", {
+				...profileArgs, p_auth_id: userId, p_expected_team_id: sponsors.teamId, p_revision: sponsors.revision,
+				p_operation_id: sponsors.operationId, p_sponsors: sponsors.items,
+				p_verified_images: await verifyTeamSponsorImages(admin, userId, sponsors),
+			})
+			: await admin.rpc("save_owned_subprofile_with_social_links_v1", {
+				...profileArgs, p_user_id: userId, p_profile_type: normalized.type,
+			});
 
 		if (error) {
 			console.error("[profile-dashboard] Profile save failed", {code: error.code});
 			return {status: "error", message: profileRpcErrorMessage(error.message)};
 		}
+		if (sponsors) await cleanupTeamSponsorImages(admin);
 
 	} catch (error) {
+		if (error instanceof Error && error.message === "INVALID_TEAM_SPONSOR_IMAGE") {
+			return {status: "error", message: profileRpcErrorMessage(error.message)};
+		}
 		console.error("[profile-dashboard] Profile save request failed", {
 			cause: error instanceof Error ? error.name : "unknown",
 		});
@@ -402,6 +433,7 @@ export async function setPrimaryProfile(
 	rawProfileType: unknown,
 ): Promise<ProfileMutationResult> {
 	const profileType = profileTypeFromUnknown(rawProfileType);
+	if (isSuspendedProfile(profileType)) return {status: "error", message: suspensionMessage};
 	if (!profileType) {
 		return {status: "error", message: "La tipologia di profilo non è valida."};
 	}
@@ -436,6 +468,7 @@ export async function removeProfile(
 	rawProfileType: unknown,
 ): Promise<ProfileMutationResult> {
 	const profileType = profileTypeFromUnknown(rawProfileType);
+	if (isSuspendedProfile(profileType)) return {status: "error", message: suspensionMessage};
 	if (!profileType) {
 		return {status: "error", message: "La tipologia di profilo non è valida."};
 	}
@@ -471,6 +504,7 @@ export async function removeProfile(
 				if (storageError) console.error("[profile-images] Removed subprofile storage cleanup failed", {message: storageError.message});
 			}
 		}
+		if (profileType === "squadra") await cleanupTeamSponsorImages(admin);
 	} catch (error) {
 		console.error("[profile-dashboard] Profile removal request failed", {
 			cause: error instanceof Error ? error.name : "unknown",
@@ -500,7 +534,7 @@ export async function setAnnouncementVisibility(
 	const supabase = await createClient();
 	// Verify ownership through the session's RLS before using the server writer.
 	// Notification/activity side effects access private tables as service_role.
-	const owned = await supabase.from("annuncio").select("uuid, tipologia_annuncio, oscurato_da_admin, localita_annuncio(regione)").is("eliminato_il", null).eq("uuid", announcementId).maybeSingle();
+	const owned = await supabase.from("annuncio").select("uuid, tipologia_annuncio, oscurato_da_admin, localita_annuncio(regione)").in("tipologia_annuncio", availableAnnouncementTypes).is("eliminato_il", null).eq("uuid", announcementId).maybeSingle();
 	if (owned.error || !owned.data) {
 		return {status: "error", message: "L’annuncio non è più disponibile oppure non appartiene al tuo account."};
 	}
@@ -513,7 +547,7 @@ export async function setAnnouncementVisibility(
 	const {data, error} = await createAdminClient()
 		.from("annuncio")
 		.update({nascosto: hidden, ultima_modifica_da: viewer.utenteId})
-		.is("eliminato_il", null).eq("uuid", announcementId)
+		.in("tipologia_annuncio", availableAnnouncementTypes).is("eliminato_il", null).eq("uuid", announcementId)
 		.select("uuid")
 		.maybeSingle();
 
@@ -600,7 +634,7 @@ export async function removeAnnouncement(
 	const {data, error} = await supabase
 		.from("annuncio")
 		.delete()
-		.is("eliminato_il", null).eq("uuid", announcementId)
+		.in("tipologia_annuncio", availableAnnouncementTypes).is("eliminato_il", null).eq("uuid", announcementId)
 		.select("uuid")
 		.maybeSingle();
 

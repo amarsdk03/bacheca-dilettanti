@@ -87,8 +87,6 @@ export default function AnnuncioSquadra({sottotipologia}: {sottotipologia: strin
 	const setCercaAmichevoli = setStoreField("cercaAmichevoli");
 	const setCercaSponsor = setStoreField("cercaSponsor");
 	const [stagioneCorrente, stagioneSuccessiva] = getStagioniDisponibili();
-	const stagionePersonalizzataRichiesta =
-		cercaGiocatore.stagione === "altro" && cercaGiocatore.stagionePersonalizzata.trim().length === 0;
 
 	const ruoliAvanzatiDisponibili = Array.from(
 		new Set(cercaGiocatore.ruoliPrincipali.flatMap((ruolo) => RUOLI_SPECIFICI_PER_RUOLO[ruolo] ?? []))

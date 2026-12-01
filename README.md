@@ -129,6 +129,30 @@ I comandi root `dev`, `build`, `start` e `typecheck` delegano al workspace `bach
 
 Le configurazioni Next.js, TypeScript, PostCSS e shadcn appartengono a `apps/web`. Per gestire componenti shadcn, eseguire la CLI da quella directory. ESLint resta condiviso alla radice. La roadmap della futura dashboard separata è in [docs/dashboard/master_plan.md](docs/dashboard/master_plan.md).
 
+## CLI Supabase in WebStorm
+
+Il progetto remoto di questa codebase è **Webapp Bacheca Dilettanti** (`nsytraextbndfyprwzts`). Per usare un accesso separato da quello degli altri progetti, apri **Impostazioni → Strumenti → Terminale** e aggiungi queste variabili nelle impostazioni di questo progetto:
+
+| Variabile | Valore |
+| --- | --- |
+| `SUPABASE_PROFILE` | Percorso assoluto del file `supabase/cli-bacheca.yaml` di questo repository |
+| `SUPABASE_HOME` | Percorso assoluto di una directory dedicata sotto `%LOCALAPPDATA%\Supabase\BachecaDilettanti`; espandi `%LOCALAPPDATA%` prima di inserirlo |
+
+Apri una nuova scheda del terminale nella radice del repository. Accedi una volta con l’account che ha accesso a Bacheca. Il profilo YAML contiene soltanto gli endpoint pubblici e il nome della credenziale dedicata.
+
+```bash
+npx supabase@3.4.0 login
+npx supabase@3.4.0 projects list --workdir .
+```
+
+L’elenco deve indicare **Webapp Bacheca Dilettanti** come collegato. Se il progetto compare ma il link locale manca, ripristinalo con `npx supabase@3.4.0 link nsytraextbndfyprwzts --workdir .`. Per i comandi di rilascio specifica sempre il riferimento remoto, anche dopo aver verificato il link. Ad esempio, per leggere lo storico:
+
+```bash
+npx supabase@3.4.0 migration list --workdir . --remote=nsytraextbndfyprwzts
+```
+
+Dopo aver riaperto WebStorm, ripeti `projects list` da una nuova scheda del progetto per verificare che l’accesso e il collegamento siano ancora disponibili. I test applicativi usano le fixture o i servizi locali.
+
 ## SEO, condivisione e indicizzazione
 
 La piattaforma genera metadati completi per le pagine pubbliche: titolo, descrizione, canonical, Open Graph, Twitter Card e dati strutturati JSON-LD. Il fallback grafico per le condivisioni è il banner della piattaforma.
@@ -284,7 +308,3 @@ Push effettuato il: 17/09/2026
 - Possibilità di cercare e filtrare gli annunci pubblicati sulla piattaforma
 - Possibilità di visualizzare maggiori info su un annuncio specifico
 - Possibilità di segnalare un annuncio con eventuali info aggiuntive
-
-### Admin
-
-- La dashboard amministrativa è disponibile nel workspace `apps/admin`, separato dalla webapp. Le verifiche locali 16A–16H sono concluse; integrazione Supabase e rilascio restano da eseguire secondo il master e il runbook dashboard.

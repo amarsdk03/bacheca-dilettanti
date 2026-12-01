@@ -1,5 +1,6 @@
 "use client";
 
+import {isSuspendedProfile} from "@/features/category-availability";
 import {useOptimistic, useTransition} from "react";
 import {usePathname, useRouter, useSearchParams} from "next/navigation";
 
@@ -17,7 +18,7 @@ interface ProfileTypeSelectorProps {
 }
 
 const DIRECTORY_PROFILE_OPTIONS = PROFILE_OPTIONS.filter(
-	({value}) => !isLimitedProfileType(value),
+	({value}) => !isSuspendedProfile(value) && !isLimitedProfileType(value),
 );
 
 export default function ProfileTypeSelector({selectedTypes}: ProfileTypeSelectorProps) {

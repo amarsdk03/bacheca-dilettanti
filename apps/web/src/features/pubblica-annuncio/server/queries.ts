@@ -1,5 +1,7 @@
 import {professionalAllowedRegions} from "@/features/profilo/professional-regions";
 import "server-only";
+import {loadContactDefaults} from "./contact-defaults";
+import {isSuspendedProfile} from "@/features/category-availability";
 import {stateForProfile} from "@bacheca/announcements/features/profilo/profile-state";
 import {normalizeTeamCategory} from "@/features/profilo/team-category-catalog";
 
@@ -120,8 +122,8 @@ export async function getPublishProfileContext(utenteId: string): Promise<Publis
 		["creators", creator.data],
 	];
 	const enabledProfileTypes = activeRows.flatMap<ProfileType>(([type, row]) => (
-		row && !stateForProfile(baseProfile.profile_type_state, type).hidden ? [type] : []
+		row && !isSuspendedProfile(type) && !stateForProfile(baseProfile.profile_type_state, type).hidden ? [type] : []
 	));
 
-	return {professionalRegions: professionalAllowedRegions(restrictedAccess?.find(row => row.profile_type === "servizi-consulenze")?.allowed_regions), profileId: baseProfile.uuid, enabledProfileTypes, authorizedRestrictedProfileTypes: (restrictedAccess ?? []).flatMap(({profile_type}) => profile_type === "servizi-consulenze" || profile_type === "creators" ? [profile_type] : []), drafts, locations, socialLinks};
+	return {contactDefaults: await loadContactDefaults(supabase), professionalRegions: professionalAllowedRegions(restrictedAccess?.find(row => row.profile_type === "servizi-consulenze")?.allowed_regions), profileId: baseProfile.uuid, enabledProfileTypes, authorizedRestrictedProfileTypes: (restrictedAccess ?? []).flatMap(({profile_type}) => profile_type === "servizi-consulenze" || profile_type === "creators" ? [profile_type] : []), drafts, locations, socialLinks};
 }

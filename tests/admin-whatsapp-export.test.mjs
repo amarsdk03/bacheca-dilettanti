@@ -13,8 +13,8 @@ function detail(type,fields={}) {return {summary:{id,type,title:null,displayTitl
 test("all eleven types have editable format definitions, temporary formats and a safe fallback",()=>{
   assert.equal(Object.keys(WHATSAPP_TEMPLATES).length,11);
   for(const [type,template] of Object.entries(WHATSAPP_TEMPLATES)) {
-    const generated=generateWhatsAppMessage(detail(type,{tipologie_sport:["Calcio 11"],descrizione_aggiuntiva:"Prima riga\nSeconda riga"}),"https://example.test/annuncio");
-    assert(generated.text.startsWith(template.heading));assert(generated.text.includes("📍 Zona: Milano, Lombardia"));assert(generated.text.includes("📲 Contatto: +393331234567"));
+    const generated=generateWhatsAppMessage(detail(type,{tipologie_sport:["Calcio 11"],descrizione_aggiuntiva:"Prima riga\nSeconda riga autore@example.test, +39 333 1234567"}),"https://example.test/annuncio");
+    assert(generated.text.startsWith(template.heading));assert(generated.text.includes("📍 Zona: Milano, Lombardia"));assert.doesNotMatch(generated.text, /Contatto:|393331234567|autore@example\.test/);
     assert(generated.text.includes("Prima riga\nSeconda riga"));assert(generated.text.includes("#Lombardia"));assert(!generated.text.includes("PRIVATE_"));
   }
   for(const type of ["annuncio_arbitro","annuncio_creators","annuncio_servizi_consulenze"])assert.equal(WHATSAPP_TEMPLATES[type].temporary,true);
@@ -46,6 +46,8 @@ test("save validates links and versions, requires an Admin and handles bounded s
   assert.equal((await denied.read(id)).status,"denied");assert.equal((await denied.save(valid)).status,"denied");
   const calls=[];const service=createWhatsAppService({session:async()=>({rpc:async(name,args)=>{calls.push([name,args]);return{data:{status:"ok"},error:null};}})});
   assert.equal((await service.save(valid)).status,"ok");assert.equal(calls[0][0],"admin_save_announcement_whatsapp_v1");assert.equal(calls[0][1].p_text,valid.text);
+  await service.save({...valid,text:"Vecchia bozza: telefono +39 333 1234567, scrivere a persona@example.test."});
+  assert.doesNotMatch(calls.at(-1)[1].p_text, /333|1234567|persona@/);
   for(const status of ["conflict","not_allowed","not_found","invalid"]) {
     const instance=createWhatsAppService({session:async()=>({rpc:async()=>({data:{status},error:null})})});assert.equal((await instance.save(valid)).status,status);
   }

@@ -79,11 +79,12 @@ test("interest cards render names, links, safe contacts and a readable timestamp
 	assert.match(html,/Mario Rossi/); assert.match(html,/ASD Verona/); assert.match(html,/ha manifestato interesse/);
 	assert.match(html,/mailto:mario@example.it/); assert.match(html,/tel:\+393331234567/); assert.match(html,/dateTime="2026-10-05T10:00:00Z"/);
 	assert.match(html,/Nuova/); assert.match(html,/data-notification-type="interesse"/);
+	assert.match(html,/href="\/il-tuo-profilo\?sezione=manifestazioni-interesse&amp;interessi=ricevute"/);
 	assert.match(html,/Contattalo se sei interessato!/);
 });
 test("deleted references lose links, read cards lose the new badge and snapshots escape HTML", () => {
 	const html=renderToStaticMarkup(React.createElement(Card,{item:{...item,readAt:"2026-10-05T10:10:00Z",actor:{label:"<script>bad</script>",href:null},target:null,email:null,phone:null}}));
-	assert.doesNotMatch(html,/<script>|Nuova|href=/); assert.match(html,/&lt;script&gt;/); assert.match(html,/non più disponibili/);
+	assert.doesNotMatch(html,/<script>|Nuova|href="(?:\/dettagli-|mailto:|tel:)/); assert.match(html,/&lt;script&gt;/); assert.match(html,/non più disponibili/);
 });
 test("each notification type renders its own title and status rejection details", () => {
 	for(const type of model.NOTIFICATION_TYPES) {
@@ -132,7 +133,12 @@ test("notification filters reach the authenticated RPC and reject unknown types"
 
 test("browser delivery requires explicit permission, skips history and read items, and respects account opt-out", async (t) => {
 	const original = Object.fromEntries(["window", "navigator", "Notification", "localStorage"].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
-	t.after(() => {for (const [key, descriptor] of Object.entries(original)) descriptor ? Object.defineProperty(globalThis, key, descriptor) : delete globalThis[key];});
+	t.after(() => {
+		for (const [key, descriptor] of Object.entries(original)) {
+			if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+			else delete globalThis[key];
+		}
+	});
 	const storage = new Map();
 	let permissionRequests = 0;
 	const shown = [];

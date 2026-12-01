@@ -1,7 +1,11 @@
 import type {NextRequest} from "next/server";
+import {adminMaintenanceResponse} from "./lib/maintenance-response";
 import {updateSession} from "./lib/supabase/proxy";
 
-export function proxy(request: NextRequest) { return updateSession(request); }
+export function proxy(request: NextRequest) {
+  if (process.env.ADMIN_MAINTENANCE_MODE === "true") return adminMaintenanceResponse(request);
+  return updateSession(request);
+}
 
 export const config = {
   matcher: [

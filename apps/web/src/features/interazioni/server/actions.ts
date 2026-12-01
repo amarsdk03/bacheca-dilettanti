@@ -1,5 +1,6 @@
 "use server";
 
+import {availableAnnouncementTypes, isSuspendedProfile} from "@/features/category-availability";
 import "server-only";
 import {revalidatePath} from "next/cache";
 import {getAuthenticatedViewer} from "@/features/auth/server/queries";
@@ -15,6 +16,7 @@ const UNAVAILABLE: InteractionResult = {status: "error", message: "Operazione mo
 
 export async function setProfileFollow(target: InteractionTarget, followed: boolean, sourceType?: ProfileType): Promise<InteractionResult> {
 	if (!target || target.kind !== "profilo" || !isInteractionId(target.id) || !isProfileType(target.profileType)
+		|| isSuspendedProfile(target.profileType) || isSuspendedProfile(sourceType)
 		|| typeof followed !== "boolean" || (followed && (!sourceType || !isProfileType(sourceType)))) {
 		return {status: "error", message: "Il profilo indicato non è valido."};
 	}
@@ -55,7 +57,7 @@ export async function setAnnouncementSaved(announcementId: string, saved: boolea
 		const admin = createAdminClient();
 		if (saved) {
 			const {data, error} = await admin.from("annuncio").select("uuid")
-				.is("eliminato_il", null).eq("uuid", announcementId).eq("stato_annuncio", "pubblicato")
+				.in("tipologia_annuncio", availableAnnouncementTypes).is("eliminato_il", null).eq("uuid", announcementId).eq("stato_annuncio", "pubblicato")
 				.eq("nascosto", false).eq("privato", false).eq("profile_admin_hidden", false).maybeSingle();
 			if (error) return UNAVAILABLE;
 			if (!data) return {status: "error", message: "Questo annuncio non è più disponibile."};

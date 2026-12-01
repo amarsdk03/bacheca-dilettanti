@@ -21,7 +21,7 @@ export const HOMEPAGE_NOTICES = [
 		id: "apertura-piattaforma-settembre",
 		tipo: "notizia",
 		titolo: "Pubblica in anonimo e senza contatti pubblici",
-		testo: "Quando crei il profilo puoi scegliere di non mostrare il nome, e grazie alla funzione “Manifesta Interesse” puoi anche evitare di mettere i contatti pubblici.",
+		testo: "Quando crei il profilo puoi scegliere di non mostrare il nome, e i recapiti che inserisci per pubblicare l’annuncio restano privati.",
 		icona: "MegaphoneIcon",
 		data: "2026-11-01",
 		azione: {etichetta: "Pubblica un'annuncio ora!", href: "/pubblica-annuncio"},

@@ -26,19 +26,24 @@ function uiLoader({ state = { status: "idle" }, pending = false, visible = false
     "@/features/auth/server/queries": { getAdminContext: async () => context },
     "@/features/home/server/queries": { getAdminHomeSummary: async () => ({ status: "unavailable", correlationId: "test" }), getAdminHomeActivity: async () => ({ status: "unavailable", correlationId: "test" }) },
     "@/features/home/server/blocks": { HomeKpiSection: () => null, HomeActivitySection: () => null },
+    "./useHomeChart": {useHomeChart: () => ({selected: "profits", pending: false, result: null, refresh() {}})},
+    "@base-ui/react/select": require("@base-ui/react/select"),
+    "@base-ui/react/popover": require("@base-ui/react/popover"),
+    "@base-ui/react/toggle": require("@base-ui/react/toggle"),
+    "@base-ui/react/toggle-group": require("@base-ui/react/toggle-group"),
     "next/link": { __esModule: true, default: ({ href, children, ...props }) => { delete props.prefetch; return React.createElement("a", { href, ...props }, children); } },
     "../server/actions": { loginAction() {}, logoutAction() {} },
   } });
 }
 
-test("login renders labelled email/password fields, accessible visibility toggle and Key submit", () => {
+test("login renders labelled email/password fields, accessible visibility toggle and submit", () => {
   const { LoginForm } = uiLoader()("apps/admin/src/features/auth/components/LoginForm.tsx");
   const html = renderToStaticMarkup(React.createElement(LoginForm));
   assert.match(html, /for="admin-email"[^>]*>Indirizzo admin/); assert.match(html, /type="email"/);
   assert.match(html, /autoComplete="username"/); assert.match(html, /autoComplete="current-password"/);
   assert.match(html, /type="password"/); assert.match(html, /aria-label="Mostra password"/);
   assert.match(html, /aria-controls="admin-password"/); assert.match(html, /aria-pressed="false"/);
-  assert.match(html, /lucide-key/); assert.match(html, />Accedi</);
+  assert.match(html, /type="submit"/); assert.match(html, />Accedi</);
 });
 
 test("visibility and pending states preserve form semantics and prevent duplicate submissions", () => {
@@ -99,7 +104,7 @@ for (const status of ["denied", "unavailable"]) {
 test("verified root shows minimal Home while access page redirects existing Admin", async () => {
   const load = uiLoader({ context: { status: "admin", authId: "secret-auth-id", userId: "secret-app-id" } });
   const html = renderToStaticMarkup(await load("apps/admin/src/app/(dashboard)/page.tsx").default());
-  assert.match(html, /Bentornato, admin!/); assert(!html.includes("secret-auth-id")); assert(!html.includes("secret-app-id"));
+  assert.match(html, /Bentornato, Gabriele!/); assert(!html.includes("secret-auth-id")); assert(!html.includes("secret-app-id"));
   await assert.rejects(load("apps/admin/src/app/accesso/page.tsx").default({ searchParams: Promise.resolve({}) }), /REDIRECT:\//);
 });
 

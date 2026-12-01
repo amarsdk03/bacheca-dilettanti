@@ -1,10 +1,10 @@
 import type {CSSProperties} from "react";
 import Link from "next/link";
-import {ArrowUpRightIcon, CalendarDaysIcon, PinIcon, SparklesIcon,} from "lucide-react";
+import {CalendarDaysIcon, PinIcon, SparklesIcon} from "lucide-react";
 
 import {Badge} from "@/components/ui/badge";
 import {Card, CardContent, CardFooter, CardHeader, CardTitle} from "@/components/ui/card";
-import AnnouncementAuthorHoverCard from "@/features/annunci/AnnouncementAuthorHoverCard";
+import AnnouncementCardActions from "./AnnouncementCardActions";
 import {type AnnouncementFact, announcementOption,} from "@/features/annunci/announcement-model";
 import {getProfileAccent} from "@/features/profilo/ProfilePngIcon";
 import type {AnnouncementCardData} from "./announcement-card-model";
@@ -56,19 +56,14 @@ export default function AnnouncementCardShell({
 			)}
 			style={style}
 		>
-			<Link
-				href={detailHref}
-				className="absolute inset-0 z-0 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-				aria-label={`Apri l’annuncio: ${announcement.title}`}
-			/>
 			<div aria-hidden="true" className={cn("absolute inset-x-0 top-0 z-10 h-1 bg-(--announcement-accent)", announcement.isPriority && "priority-announcement-accent")} />
-			<CardHeader className="pointer-events-none relative z-10 gap-4">
+			<CardHeader className="relative z-10 gap-4">
 				<div className={cn("flex flex-wrap items-center gap-2", announcement.isPriority && "pr-8")}>
 					<Badge className={cn("border-0", announcement.isPriority && "priority-announcement-type-badge")} style={announcement.isPriority ? undefined : {backgroundColor: `${accent}18`, color: accent}}>
 						<TypeIcon data-icon="inline-start" aria-hidden="true" />
 						{announcement.typeLabel}
 					</Badge>
-					{announcement.level && <Badge variant="secondary" className={cn(announcement.isPriority && "priority-announcement-level-badge")}>
+					{announcement.level && announcement.level.trim().toLowerCase() !== "gratuito" && <Badge variant="secondary" className={cn(announcement.isPriority && "priority-announcement-level-badge")}>
 						{announcement.isPriority && <SparklesIcon data-icon="inline-start" aria-hidden="true" />}
 						{humanizeValue(announcement.level)}
 					</Badge>}
@@ -77,10 +72,10 @@ export default function AnnouncementCardShell({
 				<div className="flex min-w-0 flex-col gap-2">
 					<CardTitle>
 						<h3 className={cn("font-home-display text-2xl uppercase wrap-anywhere", announcement.isPriority && "underline decoration-violet-400 decoration-1 underline-offset-5 decoration-wavy")}>
-							{announcement.title}
+							<Link href={detailHref} className="hover:underline">{announcement.title}</Link>
 						</h3>
 					</CardTitle>
-					<p className="text-xs font-semibold text-muted-foreground">
+					<div className="text-xs font-semibold text-muted-foreground">
 						{announcement.createdAt ? (
 							<time dateTime={announcement.createdAt} className="flex items-center gap-1.5 text-xs text-muted-foreground">
 								<CalendarDaysIcon className="size-3.5 mb-0.5" aria-hidden="true" />
@@ -92,10 +87,10 @@ export default function AnnouncementCardShell({
 								{formattedDate}
 							</p>
 						)}
-					</p>
+					</div>
 				</div>
 			</CardHeader>
-			<CardContent className="pointer-events-none relative z-10 mt-auto pt-0">
+			<CardContent className="relative z-10 mt-auto pt-0">
 				<dl className="flex flex-col gap-2 text-sm">
 					{(announcement.cardRows ?? []).map(({key,label,value}) => (
 						<div key={key} className="flex min-w-0 gap-1.5">
@@ -104,16 +99,9 @@ export default function AnnouncementCardShell({
 						</div>
 					))}
 				</dl>
-				<p className="pt-1 text-center text-muted-foreground" aria-hidden="true">...</p>
 			</CardContent>
-			<CardFooter className="pointer-events-none mt-auto relative z-10 justify-between gap-3">
-				<div className="pointer-events-auto min-w-0 flex-1">
-					<AnnouncementAuthorHoverCard author={announcement.author} />
-				</div>
-				<span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold">
-					Apri annuncio
-					<ArrowUpRightIcon className="size-5 transition-transform motion-safe:group-hover/card:-translate-y-0.5 motion-safe:group-hover/card:translate-x-0.5" aria-hidden="true" />
-				</span>
+			<CardFooter className="mt-auto gap-2">
+				<AnnouncementCardActions id={announcement.id} title={announcement.title} href={detailHref} />
 			</CardFooter>
 		</Card>
 	);

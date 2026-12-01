@@ -68,7 +68,7 @@ test("directory region badge is explicit and leaves the existing search-area row
 	const announcement={id,type:"annuncio_staff_sportivo",profileType:"staff-sportivo",typeLabel:"Staff sportivo",title:"Opportunità",region:"Friuli-Venezia Giulia",level:"gratuito",isPriority:false,createdAt:"2026-11-01",facts:[],cardRows:[{key:"area",label:"Zona/e di ricerca",value:"Udine, Friuli-Venezia Giulia"}],author:{kind:"anonymous",profileType:"staff-sportivo",label:"Staff sportivo anonimo"}};
 	const html=renderToStaticMarkup(React.createElement(Card,{announcement,showRegionBadge:true}));
 	assert.match(html,/aria-label="Regione: Friuli-Venezia Giulia"/);
-	assert.match(html,/Zona\/e di ricerca/); assert.match(html,/Udine/); assert.match(html,/>ST</);
+	assert.match(html,/Zona\/e di ricerca/); assert.match(html,/Udine/); assert.doesNotMatch(html,/>ST</);
 	assert.doesNotMatch(renderToStaticMarkup(React.createElement(Card,{announcement})),/aria-label="Regione:/);
 });
 
@@ -112,7 +112,7 @@ test("publication action uses the atomic regional RPC and returns the complete v
 	const form=new FormData(); form.set("payload","{}");
 	const result=await load("apps/web/src/features/pubblica-annuncio/server/actions.ts").publishAnnouncement(form);
 	assert.equal(result.status,"success"); assert.equal(result.publicationId,group); assert.equal(result.announcements.length,2);
-	assert.equal(calls[0][0],"publish_announcement_v3"); assert.equal(calls[0][1].p_submission_id,group);
+	assert.equal(calls[0][0],"publish_announcement_v4"); assert.equal(calls[0][1].p_submission_id,group);
 });
 
 test("group confirmation rejects non-member IDs before loading any announcement", async () => {

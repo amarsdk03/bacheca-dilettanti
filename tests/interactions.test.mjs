@@ -68,7 +68,7 @@ function actionFixture({account = registered, visible = true, failure = false} =
 		let options;
 		const filters = [];
 		const query = {
-			select() {return this;},
+			select() {return this;}, in(){return this;},
 			is(...args) {filters.push(args); return this;}, eq(...args) {filters.push(args); return this;},
 			maybeSingle() {return Promise.resolve({data: visible ? {uuid: targetId} : null, error: null});},
 			upsert(row, opts) {operation = "insert"; payload = row; options = opts; return this;},
@@ -194,7 +194,7 @@ test("a failed bookmark read is an error while independent relationship sections
 test("the server hides the self-follow control even for uppercase profile UUIDs", async () => {
 	const client = {from(table) {
 		assert.equal(table, "profilo");
-		return {select() {return this;}, is() {return this;}, eq() {return this;}, maybeSingle: async () => ({data: {uuid: ownProfile}, error: null})};
+		return {select() {return this;}, in(){return this;}, is() {return this;}, eq() {return this;}, maybeSingle: async () => ({data: {uuid: ownProfile}, error: null})};
 	}};
 	const load = loader({
 		"@/features/auth/server/queries": {getAuthenticatedViewer: async () => registered},
@@ -306,7 +306,7 @@ test("announcement visibility authenticates ownership through RLS before its ser
 		{owned: true, viewer: {...registered, utenteId: null}},
 	]) {
 		const writes = [];
-		const query = {select() {return this;}, is() {return this;}, eq() {return this;}, maybeSingle: async () => ({data: owned ? {uuid: targetId} : null, error: null})};
+		const query = {select() {return this;}, in(){return this;}, is() {return this;}, eq() {return this;}, maybeSingle: async () => ({data: owned ? {uuid: targetId} : null, error: null})};
 		const load = loader({
 			"next/cache": {revalidatePath() {}},
 			"@/features/auth/server/queries": {getAuthenticatedViewer: async () => viewer},
@@ -324,7 +324,7 @@ test("announcement visibility authenticates ownership through RLS before its ser
 test("author cannot clear an administrative hold, including one set after the ownership read", async () => {
 	for (const raced of [false, true]) {
 		let writes = 0;
-		const query = {select() {return this;}, is() {return this;}, eq() {return this;}, maybeSingle: async () => ({data: {uuid: targetId, oscurato_da_admin: !raced}, error: null})};
+		const query = {select() {return this;}, in(){return this;}, is() {return this;}, eq() {return this;}, maybeSingle: async () => ({data: {uuid: targetId, oscurato_da_admin: !raced}, error: null})};
 		const load = loader({
 			"next/cache": {revalidatePath() {}},
 			"@/features/auth/server/queries": {getAuthenticatedViewer: async () => registered},
@@ -341,12 +341,19 @@ test("author cannot clear an administrative hold, including one set after the ow
 test("physical owner deletion cleans media only after an active row was actually deleted", async () => {
   for(const outcome of ["active","trash","raced"]) {
     let removed=0, excluded=false;
-    const query={ select(){return this;},eq(){return this;},is(k,v){excluded=k==="eliminato_il"&&v===null;return this;},delete(){return this;},
+    const query={ select(){return this;}, in(){return this;},eq(){return this;},is(k,v){excluded=k==="eliminato_il"&&v===null;return this;},delete(){return this;},
       async maybeSingle(){return {data:outcome==="active"?{uuid:targetId}:null,error:outcome==="raced"?{code:"42501",message:"ANNOUNCEMENT_TRASH_PROTECTED"}:null};} };
     const session={from:table=>table==="media_annuncio"?{select(){return this;},eq:async()=>({data:[{link_media:"owner/image.webp"}],error:null})}:query};
     const actions=loader({"next/cache":{revalidatePath(){}},"@/features/auth/server/queries":{getAuthenticatedViewer:async()=>registered},
       "@/features/profilo/server/profile-image-processing":{},"@/features/registrati/server/registration":{},
-      "@/lib/supabase/server":{createClient:async()=>session},"@/lib/supabase/admin":{createAdminClient:()=>({storage:{from:()=>({async remove(paths){assert.deepEqual(paths,["owner/image.webp"]);removed++;return{error:null};}})}})}
+      "@/lib/supabase/server":{createClient:async()=>session},
+      "@/lib/supabase/admin":{createAdminClient:()=>({
+        from(table){
+          assert.equal(table,"media_annuncio");
+          return {select(){return this;},eq(){return this;},async limit(){return {data:[],error:null};}};
+        },
+        storage:{from:()=>({async remove(paths){assert.deepEqual(paths,["owner/image.webp"]);removed++;return{error:null};}})},
+      })}
     })("apps/web/src/features/profilo/server/actions.ts");
     assert.equal((await actions.removeAnnouncement(targetId)).status,outcome==="active"?"success":"error");
     assert(excluded); assert.equal(removed,outcome==="active"?1:0);
@@ -459,6 +466,7 @@ test("followers show the exact identity and owned target and a working public-pr
 test("follow lists resolve one current primary profile, fall back to visible subprofiles and omit fully hidden profiles", async () => {
 	const row = {
 		uuid: targetId, tipologia_principale: "squadra", localita_profilo: [],
+		profile_type_state: ["giocatore", "squadra"].map(profile_type => ({profile_type, verified_at: null, admin_hidden: false})),
 		profilo_giocatore: [{id: 1, nascosto: false, nome: "Mario", cognome: "Rossi"}],
 		profilo_squadra: [{id: 2, nascosto: false, nome_societa: "Squadra principale"}],
 	};

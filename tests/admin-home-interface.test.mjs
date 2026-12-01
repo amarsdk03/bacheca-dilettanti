@@ -43,7 +43,7 @@ test("complete resolved Home renders four KPI, formatted counts, exact zero and 
 });
 test("quick actions and registry link navigate internally without prefetch or invented counts", async () => {
   const h = setup(), tree = await resolveHomeServerTree(await h.page()), html = renderToStaticMarkup(tree);
-  assert.match(html, /href="\/annunci\/crea-annuncio"/); assert.match(html, /href="\/annunci\?status=in_revisione"/); assert.match(html, /href="\/segnalazioni"/); assert.match(html, /href="\/registro-attivita"/);
+  assert.match(html, /href="\/annunci\/crea-annuncio"/); assert.match(html, /href="\/annunci\?status=in_revisione"/); assert.match(html, /href="\/segnalazioni\?status=active"/); assert.match(html, /href="\/registro-attivita"/);
   const disabled = [...html.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)].map(m => m[0]).find(b => b.includes("Crea profilo limitato")); assert(disabled.includes('disabled=""')); assert(!disabled.includes("Non disponibile"));
   assert(!html.includes("href=\"http")); assert(!html.includes("Esporta")); assert(!html.includes("Segnalazioni aperte ("));
   const actions = h.l(base + "components/HomeQuickActions.tsx").HomeQuickActions();
