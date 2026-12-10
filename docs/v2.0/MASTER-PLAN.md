@@ -338,7 +338,7 @@ I numeri nella colonna dipendenze sono ID Bxx. **Op** indica modalità operativa
 | [B26](#b26) | Accessibilità, SEO e resilienza Web | P1 O/C | 8 | 6 | 6 | 7/7/6/7/6 | 7 | 16,19,20,21 | Sol | alto | Op | Completato |
 | [B27](#b27) | Cleanup e uscita dalla compatibilità | P2 R | 8 | 6 | 6 | 10/10/6/5/6 | 10 | 12,17–23,25 | Sol | medio | Op | Completato |
 | [B28](blocks/B28.md) | Collaudo integrato della candidate | P0 O | 10 | 7 | 4 | 8/9/10/9/8 | 8 | Tutti i blocchi inclusi prima della candidate | Astra | alto | Op | Completato |
-| [B29](blocks/B29.md) | Rilascio unico e rollback | P0 O | 10 | 8 | 9 | 8/8/10/7/8 | 7 | 28 | Astra | alto | P→Op | In revisione |
+| [B29](blocks/B29.md) | Rilascio unico e rollback | P0 O | 10 | 8 | 9 | 8/8/10/7/8 | 7 | 28 | Astra | alto | P→Op | Completato |
 
 ## 28. Schede implementative
 

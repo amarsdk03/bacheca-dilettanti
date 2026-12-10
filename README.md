@@ -6,8 +6,6 @@ Link sito web: https://www.bachecadilettanti.it/
 
 Sviluppato da Amar Sidkir, per Gabriele Zaniboni, a partire dal 15 luglio 2026.
 
-Per orientarsi nello sviluppo della 2.0, la guida raccoglie pilota, confini e privilegi, test, responsabilità di rilascio e rollback. [Guida 2.0](docs/v2.0/README.md)
-
 # 1. Architettura generale
 
 ## Tecnologie utilizzate
@@ -238,6 +236,26 @@ La [guida al catalogo delle versioni Web](versions/README.md) descrive le fonti 
 
 - Completamento del flusso operativo di pagamento e rimborso degli annunci prioritari.
 - Analitiche complete per visite e visualizzazioni aggiornamenti, profili e annunci
+
+---
+
+## Versione 2.0.0 - Refactoring codebase generale
+
+Push effettuato il: 10/12/2026
+
+### Struttura codebase e repository
+
+La 2.0 ha reso più chiaro dove risiedono le regole del prodotto, quali dati possono attraversare ogni ingresso e come verificare una modifica prima di pubblicarla. Web e Admin condividono più regole all’interno del monorepo. Continuano a distribuire le due app separatamente, con le loro sessioni, route e guardie. I risultati più solidi sono il bootstrap ripetibile del database, il controllo dei contratti e dei privilegi, la scomposizione dei flussi più grandi e il collaudo con possibilità di tornare agli artefatti precedenti. Master plan · Decisione architetturale
+
+### Feature principali
+
+Per chi usa la piattaforma, i cambiamenti principali sono:
+- Maggiore sicurezza degli account tramite verifica dell'email e protezione contro l'invio eccessivo di codici.
+- Gestione delle immagini più robusta tramite formati standardizzati, limiti di caricamento e migliore gestione dei file.
+- Migliore accessibilità tramite navigazione da tastiera, gestione degli errori e rispetto delle preferenze di movimento ridotto.
+- Maggiore affidabilità della piattaforma tramite controlli sugli annunci, sitemap più robusta e possibilità di riprovare in caso di errore.
+
+---
 
 ---
 
