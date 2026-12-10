@@ -1,3 +1,4 @@
+import {images} from "./helpers/media-fixtures.mjs";
 import assert from "node:assert/strict";
 import {readFileSync, existsSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -26,6 +27,8 @@ function sourceLoader(overrides = {}) {
 		const localRequire = (specifier) => {
 			if (Object.hasOwn(overrides, specifier)) return overrides[specifier];
 			if (specifier === "server-only") return {};
+			if (specifier.startsWith("@bacheca/ui/")) return load(require.resolve(specifier));
+			if (specifier.startsWith("@bacheca/backend/")) return load(require.resolve(specifier));
       if (specifier.startsWith("@bacheca/announcements/")) {
         const alias="@/"+specifier.slice("@bacheca/announcements/".length);
         if(Object.hasOwn(overrides,alias))return overrides[alias];
@@ -108,7 +111,7 @@ test("sponsor media does not serve an orphaned or detached image and uses the ve
 					{id: profile, name: "Sponsor", link: null, imageId: image, mime: "image/png"},
 				] : []}};
 			},
-			storage: {from: () => ({download: async id => {assert.equal(id, image); downloads++; return {data: new Blob(["fixture"])};}})},
+			storage: {from: () => ({download: async id => {assert.equal(id, image); downloads++; return {data: new Blob([images["image/png"]])};}})},
 		})},
 	})("apps/web/src/app/api/profili/sponsor/route.ts");
 	const request = new Request("http://localhost/api/profili/sponsor?id=" + profile + "&image=" + image);
@@ -116,7 +119,7 @@ test("sponsor media does not serve an orphaned or detached image and uses the ve
 	assert.equal(response.status, 200);
 	assert.equal(response.headers.get("content-type"), "image/png");
 	assert.match(response.headers.get("cache-control"), /no-store/);
-	assert.equal(await response.text(), "fixture");
+	assert.deepEqual(Buffer.from(await response.arrayBuffer()), images["image/png"]);
 	available = false;
 	assert.equal((await GET(request)).status, 404);
 	assert.equal(downloads, 1);
@@ -384,7 +387,8 @@ test("subprofile image removal selects its avatar fallback without changing othe
 });
 
 test("profile image uploads remain outside the registration flow", () => {
-	const registration = readFileSync(path.join(root, "apps/web/src/features/registrati/Registrati.tsx"), "utf8");
+	const registration = ["Registrati", "AccountStep", "ProfileTypesStep", "ProfileDataStep"].map(name =>
+		readFileSync(path.join(root, `apps/web/src/features/registrati/${name}.tsx`), "utf8")).join("\n");
 	const sharedDetails = readFileSync(path.join(root, "apps/web/src/features/profilo/ProfileDetailsForm.tsx"), "utf8");
 	assert.doesNotMatch(registration, /ProfileImageEditor|saveProfileImage|type="file"/);
 	assert.doesNotMatch(sharedDetails, /ProfileImageEditor|saveProfileImage|type="file"/);
@@ -1086,7 +1090,7 @@ test("profile field adjustments filter team categories, clear incompatible tourn
 	selectUi.SelectItem = function Option({children}) { return React.createElement("span", null, children); };
 	const formLoader = sourceLoader({
 		"@/components/ui/select": selectUi,
-		"@/features/pubblica-annuncio/components/InputFields/LinkAnnuncioField": {__esModule: true, default: props => {if (props.idPrefix?.endsWith("-video-highlights")) videoProps = props; return null;}},
+		"../../pubblica-annuncio/components/InputFields/LinkAnnuncioField": {__esModule: true, default: props => {if (props.idPrefix?.endsWith("-video-highlights")) videoProps = props; return null;}},
 	});
 	const Form = formLoader("apps/web/src/features/profilo/ProfileDetailsForm.tsx").default;
 	const {createProfileDrafts, createProfileLocations} = formLoader("apps/web/src/features/profilo/profile-model.ts");

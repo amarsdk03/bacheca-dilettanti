@@ -52,7 +52,7 @@ test("Admin maintenance returns a non-cacheable page for anonymous and existing 
     assert.match(response.headers.get("content-type"), /^text\/html\b/);
     const html = await response.text();
     assert.match(html, /<h1>Manutenzione in corso<\/h1>/);
-    assert.match(html, /src="\/logo\.png"/);
+    assert.match(html, /<img\b[^>]*src="\/apple-touch-icon\.png"[^>]*alt="Bacheca Dilettanti"/);
   }
 });
 
@@ -90,7 +90,7 @@ test("the Admin matcher covers pages and APIs and leaves maintenance assets acce
   }
   assert.equal(matches("/annunci?_rsc=fixture", {RSC: "1"}), true);
   assert.equal(matches("/annunci", {"Next-Action": "fixture-action"}), true);
-  for (const path of ["/logo.png", "/favicon.ico", "/manifest.json", "/_next/static/chunks/main.js", "/_next/image?url=%2Flogo.png&w=32&q=75"]) {
+  for (const path of ["/apple-touch-icon.png", "/logo.png", "/favicon.ico", "/manifest.json", "/_next/static/chunks/main.js", "/_next/image?url=%2Flogo.png&w=32&q=75"]) {
     assert.equal(matches(path), false, path);
   }
 });

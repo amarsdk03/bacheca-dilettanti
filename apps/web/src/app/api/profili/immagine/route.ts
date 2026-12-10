@@ -11,5 +11,5 @@ export async function GET(request: Request) {
   const viewer = await getAuthenticatedViewer();
   const client = createAdminClient();
   const {data, error} = await client.rpc("web_profile_image_path_v1", {p_id: id, p_scope: scope, p_viewer: viewer?.utenteId ?? null});
-  return error ? missingProfileImage() : serveProfileImage(client, data);
+  return error ? missingProfileImage() : serveProfileImage(client, data, id, scope);
 }

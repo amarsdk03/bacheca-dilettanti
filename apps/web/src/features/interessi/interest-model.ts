@@ -2,8 +2,9 @@ import {isInteractionId} from "@/features/interazioni/interaction-model";
 import {isProfileType, type ProfileType} from "@/features/profilo/profile-model";
 import {isValidPhone} from "@/features/pubblica-annuncio/publish-field-validation";
 import {EMAIL_PATTERN} from "@/features/pubblica-annuncio/types/pubblicaAnnuncio";
+import type {InterestTarget} from "@bacheca/domain/interests";
 
-export type InterestTarget = {kind: "annuncio"; id: string} | {kind: "profilo"; id: string; profileType: ProfileType};
+export {INTEREST_CONSENT_VERSION, type InterestTarget} from "@bacheca/domain/interests";
 export interface InterestProfileOption {contacts?: {email: string; phone: string}; type: ProfileType; label: string; title: string; imageUrl: string | null; isPrimary: boolean}
 export type InterestContext =
 	| {status: "ready"; profiles: InterestProfileOption[]}
@@ -14,7 +15,6 @@ export type InterestResult =
 	| {status: "guest" | "registration-required"}
 	| {status: "error"; message: string; fieldErrors?: Partial<Record<InterestField, string>>; retryAt?: string};
 
-export const INTEREST_CONSENT_VERSION = "2026-10-05-v1";
 export const INTEREST_MESSAGE_LIMIT = 300;
 export const INTEREST_MESSAGE_LIMIT_ERROR = "Il messaggio può contenere al massimo 300 caratteri.";
 

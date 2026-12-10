@@ -1,0 +1,37 @@
+openapi: 3.1.2
+info:
+  title: Bacheca Dilettanti web
+  version: 2.0.0
+  description: Contratti interni dei gestori Next.js. HEAD e OPTIONS impliciti sono forniti da Next.js. Il proxy può applicare
+    risposte di manutenzione comuni prima del gestore.
+paths:
+  /api/profili/squadre:
+    $ref: ./web-profili.yaml#/webSquadre
+  /api/profili/tornei:
+    $ref: ./web-profili.yaml#/webTornei
+  /api/profili/immagine:
+    $ref: ./web-media.yaml#/webProfileImage
+  /api/profili/sponsor:
+    $ref: ./web-media.yaml#/webSponsorImage
+  /api/metadata/annuncio-immagine:
+    $ref: ./web-media.yaml#/webAnnouncementImage
+  /api/notifiche:
+    $ref: ./web-notifiche.yaml#/webNotifications
+  /api/create-checkout-session:
+    $ref: ./web-checkout.yaml#/webCreateCheckout
+  /api/complete-checkout-session:
+    $ref: ./web-checkout.yaml#/webCompleteCheckout
+  /api/stripe/webhook:
+    $ref: ./web-checkout.yaml#/webStripeWebhook
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: sb-<project-ref>-auth-token
+      description: Cookie Supabase SSR, eventualmente segmentato. Si usa il nome configurato dal progetto.
+    StripeSignature:
+      type: apiKey
+      in: header
+      name: Stripe-Signature
+      description: Firma verificata sul corpo originale.

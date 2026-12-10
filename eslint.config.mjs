@@ -18,6 +18,7 @@ const eslintConfig = defineConfig([
   // Override default ignores of eslint-config-next.
   globalIgnores([
     ".local/**",
+    "contracts/http/generated/**",
     // Default ignores of eslint-config-next:
     "**/.next/**",
     "**/out/**",

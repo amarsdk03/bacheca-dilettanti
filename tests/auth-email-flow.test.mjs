@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import path from "node:path";
+import {createRequire} from "node:module";
 import {fileURLToPath} from "node:url";
 import {test} from "node:test";
 import ts from "typescript";
 
+const diagModule = {current:null};
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tokenHash = "a".repeat(64);
 const authCode = "b".repeat(48);
@@ -19,8 +21,13 @@ function loadServerModule(relativePath, dependencies) {
 	const loaded = {exports: {}};
 	new Function("require", "module", "exports", outputText)((specifier) => {
 		if (specifier === "server-only") return {};
+		if (specifier === "node:crypto" || specifier === "node:net" || specifier === "node:async_hooks") return createRequire(import.meta.url)(specifier);
+		if (specifier === "@/server/diagnostics") return diagModule.current ??= loadServerModule("apps/web/src/server/diagnostics.ts", {});
 		if (Object.hasOwn(dependencies, specifier)) return dependencies[specifier];
 		if (specifier === "@/features/auth/errors") return loadServerModule("apps/web/src/features/auth/errors.ts", {});
+		if (specifier === "@/features/registrati/server/provisioning" || specifier === "./registration-transport") {
+			return loadServerModule("apps/web/src/features/registrati/server/" + specifier.split("/").at(-1) + ".ts", dependencies);
+		}
 		if (specifier.startsWith("@/")) return {};
 		throw new Error(`Unexpected dependency: ${specifier}`);
 	}, loaded, loaded.exports);
@@ -215,12 +222,11 @@ test("Auth 500 responses retain safe diagnostics without consuming or altering t
 	assert.deepEqual(await response.json(), body);
 	assert.equal(requests, 1); // Never retry signup automatically: it sends emails.
 	assert.equal(messages.length, 1);
-	const logged = messages[0][1];
-	assert.equal(logged.path, "/auth/v1/signup");
-	assert.equal(logged.code, "unexpected_failure");
-	assert.equal(logged.requestId, "request-id-123");
-	assert.match(logged.message, /Database error saving new user/);
-	assert.doesNotMatch(JSON.stringify(messages), /user@example|secret-value|private-value|never-log-this|private-body|private-url/);
+	const [logged] = messages[0];
+	assert.deepEqual(Object.keys(logged).sort(), ["code","correlationId","operation","outcome"]);
+	assert.equal(logged.code, "AUTH_HTTP_5XX");
+	assert.match(logged.correlationId, /^[0-9a-f-]{36}$/);
+	assert.doesNotMatch(JSON.stringify(messages), /Database error|user@example|request-id-123|secret-value|private-value|never-log-this|private-body|private-url/);
 });
 
 test("Auth diagnostics tolerate non-JSON gateway errors and ignore other services", async t => {
@@ -231,7 +237,7 @@ test("Auth diagnostics tolerate non-JSON gateway errors and ignore other service
 	const response = await diagnosticFetch(new Request("https://project.supabase.co/auth/v1/verify", {method: "POST"}));
 	assert.equal(await response.text(), "<html>Bad gateway</html>");
 	assert.equal(messages.length, 1);
-	assert.equal(messages[0][1].status, 502);
+	assert.equal(messages[0][0].code, "AUTH_HTTP_5XX");
 	await diagnosticFetch("https://other.example.com/auth/v1/signup");
 	await diagnosticFetch("https://project.supabase.co/rest/v1/utente");
 	assert.equal(messages.length, 1);
@@ -258,79 +264,227 @@ test("signup and recovery links do not claim expiration when the Auth service re
 	}
 });
 
-function signupActions({afterFailure = "new_email", thrown = false, failure = {name: "AuthRetryableFetchError", status: 500}} = {}) {
-	const calls = {identity: 0, signup: 0, cancelled: 0, resend: 0};
+function signupActions(account, failure = null, completionErrors = []) {
+	const calls = [];
+	const email = "signup@example.test";
 	const actions = loadServerModule("apps/web/src/features/auth/server/actions.ts", {
-		"next/cache": {},
-		"next/navigation": {},
+		"next/cache": {revalidatePath() {}},
+		"next/navigation": {redirect: path => {throw Error("redirect " + path);}},
 		"@/features/auth/validation": {
-			validateRegistration: () => ({email: "signup@example.test", password: "SecurePassword123", fieldErrors: {}}),
+			validateRegistration: () => ({email, password: "SecurePassword123", fieldErrors: {}}),
 			hasFieldErrors: () => false,
 		},
 		"@/features/category-availability": {isSuspendedProfile: () => false},
 		"@/features/registrati/registration-payload": {PRIMARY_REGISTRATION_PAYLOAD_VERSION: 2},
-		"@/features/registrati/server/registration": {parseRegistrationPayload: () => ({version: 2, selectedProfileTypes: ["staff-sportivo"], profiles: [{type: "staff-sportivo", draft: {nome: "Test"}}]})},
+		"@/features/registrati/server/registration": {parseRegistrationPayload: () => ({version: 2, selectedProfileTypes: ["staff-sportivo"]})},
 		"@/features/auth/email-flow": {AUTH_EMAIL_FLOW: {ACCOUNT_SIGNUP: "account_signup"}, createAuthEmailFlowMetadata: () => ({email_flow: "account_signup"})},
-		"@/features/auth/server/queries": {getAuthenticatedViewer: async () => null},
-		"@/features/auth/utils": {getAuthConfirmUrl: () => "https://example.test/auth/confirm"},
-		"@/features/registrati/server/email-identity": {getRegistrationEmailIdentity: async () => {
-			calls.identity++;
-			return {status: calls.identity === 1 ? "new_email" : afterFailure};
-		}},
-		"@/features/auth/server/signup-confirmation": {sendSignupConfirmationEmail: async () => {calls.resend++; throw new Error("Must not resend");}},
+		"@/features/auth/server/queries": {getAuthenticatedViewer: async () => account},
 		"@/lib/supabase/admin": {createAdminClient: () => ({rpc: async name => {
-			if (name === "cancel_registration") calls.cancelled++;
-			return {data: "intent-token", error: null};
+			calls.push(name); return {data: "intent-token", error: null};
 		}})},
-		"@/lib/supabase/server": {createClient: async () => ({auth: {signUp: async () => {
-			calls.signup++;
-			if (thrown) throw failure;
-			return {data: {user: failure ? null : verifiedUser, session: null}, error: failure};
-		}}})},
+		"@/lib/supabase/server": {createClient: async () => ({
+			auth: {updateUser: async () => {calls.push("set-password"); return {error: failure};}},
+			rpc: async name => {calls.push(name); return {error: completionErrors.shift() ?? null};},
+		})},
 	});
 	return {submit: () => actions.signUpWithPassword({status: "idle"}, new FormData()), calls};
 }
 
-test("a signup committed despite HTTP 500 shows confirmation without resending or retrying", async t => {
-	t.mock.method(console, "error", () => {});
-	for (const thrown of [false, true]) {
-		const {submit, calls} = signupActions({afterFailure: "signup_pending", thrown});
-		const result = await submit();
-		assert.equal(result.status, "success");
-		assert.deepEqual(calls, {identity: 2, signup: 1, cancelled: 0, resend: 0});
+test("unverified direct signup always requires email proof before creating an intent", async () => {
+	const {submit,calls} = signupActions(null);
+	assert.equal((await submit()).reason,"email_verification_required");
+	assert.deepEqual(calls,[]);
+});
+
+test("registration rejects a mismatched verified email before setting a password", async () => {
+	const {submit,calls} = signupActions({viewer:{email:"other@example.test"}});
+	assert.equal((await submit()).status,"error");
+	assert.deepEqual(calls,[]);
+});
+
+test("verified signup completes through the existing account and releases its intent", async () => {
+	const {submit,calls} = signupActions({viewer:{email:"signup@example.test"}});
+	await assert.rejects(submit,/redirect \/il-tuo-profilo/);
+	assert.deepEqual(calls,["prepare_registration_v2","set-password","complete_registration_v1","cancel_registration"]);
+});
+
+test("failed verified password setup releases its intent without completing the profile", async () => {
+	const {submit,calls} = signupActions({viewer:{email:"signup@example.test"}}, {code:"weak_password"});
+	assert.equal((await submit()).status,"error");
+	assert.deepEqual(calls,["prepare_registration_v2","set-password","cancel_registration"]);
+});
+
+test("retry after a failed completion accepts the existing password and releases both intents", async () => {
+	const {submit, calls} = signupActions({viewer: {email: "signup@example.test"}}, {code: "same_password"}, [{code: "fixture_failure"}]);
+	const first = await submit();
+	assert.equal(first.status, "error");
+	assert.equal(first.step, 3);
+	await assert.rejects(submit, /redirect \/il-tuo-profilo/);
+	const attempt = ["prepare_registration_v2", "set-password", "complete_registration_v1", "cancel_registration"];
+	assert.deepEqual(calls, [...attempt, ...attempt]);
+});
+
+function otpFixture(status, {quotaError, deliveryError, lookupError} = {}) {
+	const calls = [];
+	const email = "test@example.test";
+	const deps = {
+		"@/features/auth/email-flow": loadServerModule("apps/web/src/features/auth/email-flow.ts", {}),
+		"@/lib/supabase/admin": {createAdminClient: () => ({rpc: async (name,args) => {
+			calls.push([name,args]); return {error: quotaError, data: {status:"allowed",retryAt:"2026-12-05T12:00:00Z"}};
+		}})},
+		"@/features/registrati/server/email-identity": {
+			getRegistrationEmailIdentity: async () => {calls.push(["lookup"]); if (lookupError) throw lookupError; return {status,authUserId:"account"};},
+			setAuthEmailFlow: async (...args) => {calls.push(["metadata",...args]);},
+		},
+		"@/lib/supabase/server": {createClient: async () => ({auth: {
+			signInWithOtp: async args => {calls.push(["delivery",args]);return {error: deliveryError};},
+			verifyOtp: async () => {calls.push(["verify"]); return {data:{session:{},user:{id:"account",email,email_confirmed_at:"today"}}};},
+			signOut: async () => {calls.push(["signOut"]);},
+		}})},
+	};
+	const clients = deps["@/lib/supabase/server"];
+	clients.createOtpVerificationClient = async () => ({client: await clients.createClient(),commit:()=>calls.push(["commit"])});
+	return {calls,email,...loadServerModule("apps/web/src/features/auth/server/otp.ts",deps)};
+}
+
+test("OTP requests give each email identity the same challenge and send only the appropriate code", async () => {
+	for (const op of ["registration_send","publication_send"]) {
+		const replies = [];
+		for (const status of ["new_email","registered","signup_pending","recovery_required"]) {
+			const f = otpFixture(status);
+			replies.push(await f.sendOtpChallenge(f.email,op));
+			assert.equal(f.calls[0][0],op === "registration_send" ? "consume_otp_attempt_v1" : "consume_publish_email_otp_request_v1");
+			assert.match(f.calls[0][1].p_email_hash,/^[0-9a-f]{64}$/);
+			assert.equal(f.calls[1][0],"lookup");
+			const delivery = f.calls.find(([action]) => action === "delivery");
+			if (["registered","signup_pending"].includes(status)) assert.equal(delivery,undefined);
+			else {
+				assert.equal(delivery[1].options.shouldCreateUser,status === "new_email");
+				assert.equal(delivery[1].options.data.email_flow,op === "registration_send" ? "registration_otp" : "announcement_otp");
+			}
+		}
+		for (const reply of replies) assert.deepEqual(reply,replies[0]);
+		assert.equal(replies[0].status,"sent");
 	}
 });
 
-test("a failed signup remains an error and retains its expiring intent while Auth might still be processing", async t => {
-	t.mock.method(console, "error", () => {});
-	for (const thrown of [false, true]) {
-		const {submit, calls} = signupActions({thrown});
-		const result = await submit();
-		assert.equal(result.status, "error");
-		assert.match(result.message, /momentaneamente non disponibile/);
-		assert.equal(calls.cancelled, 0);
-		assert.equal(calls.signup, 1);
+test("OTP service failures stop before Auth and identity-specific delivery failures stay private", async t => {
+	const logs = [];t.mock.method(console,"error",event => logs.push(event));
+	const f = otpFixture("new_email",{quotaError:{message:"secret@example.test"}});
+	await assert.rejects(() => f.sendOtpChallenge(f.email,"publication_send",true));
+	assert.equal((await f.verifyEmailCode(f.email,"123456")).status,"error");
+	assert.equal(f.calls.length,2);
+	const failing = otpFixture("new_email",{deliveryError:{message:"secret@example.test 123456"}});
+	const registered = otpFixture("registered");
+	assert.deepEqual(await failing.sendOtpChallenge(f.email,"registration_send"),await registered.sendOtpChallenge(f.email,"registration_send"));
+	assert.doesNotMatch(JSON.stringify(logs),/secret@example|123456/);
+});
+
+test("verification shares one counter across flows and clears any unaccepted OTP session", async () => {
+	for (const status of ["recovery_required","registered","signup_pending","new_email"]) {
+		const f = otpFixture(status);
+		const result = await f.verifyEmailCode(f.email,"123456");
+		assert.equal(f.calls[0][1].p_operation,"otp_verify");
+		assert.equal(result.status,status === "new_email" ? "error" : status === "recovery_required" ? "verified" : "already_registered");
+		assert.equal(f.calls.some(([op])=>op === "signOut"),status !== "recovery_required");
+		assert.equal(f.calls.some(([op])=>op === "commit"),status === "recovery_required");
 	}
 });
 
-test("signup reconciliation never claims success for incomplete or already registered identities", async t => {
-	t.mock.method(console, "error", () => {});
-	for (const [afterFailure, reason] of [["registered", "already_registered"], ["recovery_required", "email_verification_required"]]) {
-		const {submit, calls} = signupActions({afterFailure});
-		const result = await submit();
-		assert.equal(result.status, "error");
-		assert.equal(result.reason, reason);
-		assert.equal(calls.resend, 0);
+test("report attribution stops on session errors before reading the anonymous cookie", async () => {
+	for (const claims of [
+		{data:null,error:{name:"AuthRetryableFetchError"}}, {data:{claims:{}},error:null},
+		{data:{claims:{sub:"account"}},error:null}, {data:null,error:{name:"AuthSessionMissingError"}},
+	]) {
+		let cookiesRead = false;
+		const {submitReport} = loadServerModule("apps/web/src/features/segnalazioni/server/actions.ts",{
+			"./report-source":{}, "next/headers":{cookies:async()=>({
+				getAll:()=>[{name:"sb-fixture-auth-token.0",value:"stale"}],get:()=>{cookiesRead=true;},
+			})},
+			"@/features/segnalazioni/report-model": {isReportTarget:()=>true,normalizeReportReason:()=>({valid:true,reason:null})},
+			"@/lib/supabase/server":{createClient: async()=>({auth:{
+				getClaims:async()=>claims, getUser:async()=>({data:{user:null},error:{code:"session_not_found"}}),
+			}})},
+		});
+		assert.equal((await submitReport({kind:"profilo",id:"target"},null,new FormData())).status,"error");
+		assert.equal(cookiesRead,false);
 	}
 });
 
-test("successful signup and definitive validation failures still clean up the registration intent", async t => {
-	t.mock.method(console, "error", () => {});
-	for (const failure of [null, {name: "AuthApiError", status: 422, code: "weak_password"}]) {
-		const {submit, calls} = signupActions({failure});
-		const result = await submit();
-		assert.equal(result.status, failure ? "error" : "success");
-		assert.equal(calls.cancelled, 1);
-		assert.equal(calls.identity, 1);
+test("report network quota uses the configured Vercel ingress and overlapping daily pseudonyms", async t => {
+	const original = Object.fromEntries(["REPORT_SOURCE_MODE","REPORT_SOURCE_HMAC_KEY","VERCEL"].map(key=>[key,process.env[key]]));
+	t.after(()=>{for (const [k,v] of Object.entries(original)) {if (v===undefined) delete process.env[k]; else process.env[k]=v;}});
+	let trusted = "192.0.2.1";
+	const h = {get:name=>name==="x-vercel-forwarded-for" ? trusted : "203.0.113.1"};
+	const {anonymousReportSource} = loadServerModule("apps/web/src/features/segnalazioni/server/report-source.ts",{"next/headers":{headers:async()=>h}});
+	process.env.REPORT_SOURCE_MODE="off"; assert.equal(await anonymousReportSource(),null);
+	process.env.REPORT_SOURCE_MODE="vercel-direct"; process.env.VERCEL="1";process.env.REPORT_SOURCE_HMAC_KEY="ab".repeat(32);
+	let time=Date.parse("2026-12-05T23:59:59Z");t.mock.method(Date,"now",()=>time);
+	const first=await anonymousReportSource();assert.match(first.p_source_today,/^[0-9a-f]{64}$/);
+	trusted="::ffff:192.0.2.1";time+=2000;
+	assert.equal((await anonymousReportSource()).p_source_yesterday,first.p_source_today);
+	for (trusted of [null,"", "192.0.2.1, 203.0.113.2"]) await assert.rejects(anonymousReportSource);
+	process.env.VERCEL="0";trusted="192.0.2.1";await assert.rejects(anonymousReportSource);
+});
+
+test("an OTP verification client publishes staged cookies only at explicit commit", async () => {
+	const writes = [];
+	const {createOtpVerificationClient} = loadServerModule("apps/web/src/lib/supabase/server.ts", {
+		"@supabase/ssr":{createServerClient: (_url,_key,options) => options.cookies},
+		"next/headers":{cookies:async()=>({getAll:()=>[{name:"session",value:"previous"}],set:(...args)=>writes.push(args)})},
+		"@/lib/supabase/auth-fetch":{createAuthDiagnosticFetch:()=>()=>{}},
+	});
+	const rejected = await createOtpVerificationClient();
+	rejected.client.setAll([{name:"session",value:"rejected",options:{}}]);
+	assert.equal(rejected.client.getAll()[0].value,"rejected");
+	const accepted = await createOtpVerificationClient();
+	assert.equal(accepted.client.getAll()[0].value,"previous");
+	accepted.client.setAll([{name:"session",value:"accepted",options:{httpOnly:true}}]);
+	assert.deepEqual(writes,[]);
+	accepted.commit();
+	assert.deepEqual(writes,[["session","accepted",{httpOnly:true}]]);
+});
+
+test("parallel operations log different IDs and nested transport failures retain the operation ID", async t => {
+	const events=[];t.mock.method(console,"error",event=>events.push(event));
+	const {withDiagnostics,logFailure} = loadServerModule("apps/web/src/server/diagnostics.ts",{});
+	await Promise.all(["a","b"].map(op=>withDiagnostics(async()=>{
+		logFailure(op,"FIRST");await Promise.resolve();await withDiagnostics(async()=>logFailure(op,"SECOND"));
+	})));
+	const ids=op=>new Set(events.filter(e=>e.operation===op).map(e=>e.correlationId));
+	assert.equal(ids("a").size,1);assert.equal(ids("b").size,1);assert.notDeepEqual(ids("a"),ids("b"));
+});
+
+test("anonymous reports use the historical RPC until ingress activation and authenticated reports keep their owner", async () => {
+	for (const mode of ["off","active","authenticated","unavailable"]) {
+		const calls = [];
+		const authenticated = mode === "authenticated";
+		const source = {p_source_today:"a".repeat(64),p_source_yesterday:"b".repeat(64)};
+		const {submitReport} = loadServerModule("apps/web/src/features/segnalazioni/server/actions.ts",{
+			"./report-source":{anonymousReportSource:async()=>{
+				if (authenticated) assert.fail("Authenticated reports must not consult the network rule");
+				if (mode==="unavailable") throw Error("offline");
+				return mode==="active" ? source : null;
+			}},
+			"next/headers":{cookies:async()=>({getAll:()=>[],get:()=>undefined,set:()=>{}})},
+			"@/features/segnalazioni/report-model":{isReportTarget:()=>true,normalizeReportReason:()=>({valid:true,reason:null}),readReportRpcResult:x=>x},
+			"@/lib/supabase/server":{createClient:async()=>({auth:{
+				getClaims:async()=>({data:authenticated?{claims:{sub:"fixture"}}:null,error:null}),
+				getUser:async()=>({data:{user:{id:"fixture",email_confirmed_at:"today"}}}),
+			}})},
+			"@/lib/supabase/admin":{createAdminClient:()=>({
+				from:()=>({select(){return this;},eq(){return this;},maybeSingle:async()=>({data:{utente_uuid:"internal"}})}),
+				rpc:async(name,args)=>{calls.push([name,args]);return {data:{status:"success"}};},
+			})},
+		});
+		const result=await submitReport({kind:"profilo",id:"target"},null,new FormData());
+		if (mode==="unavailable") {
+			assert.equal(result.status,"error");assert.equal(calls.length,0);continue;
+		}
+		assert.equal(result.status,"success");assert.equal(calls.length,1);
+		const [name,args]=calls[0];
+		assert.equal(name,mode==="active"?"submit_anonymous_report_v2":"submit_segnalazione_v1");
+		if (authenticated) assert.equal(args.p_reporter_user_uuid,"internal");
+		else assert.match(args.p_anonymous_key_hash,/^[0-9a-f]{64}$/);
 	}
 });

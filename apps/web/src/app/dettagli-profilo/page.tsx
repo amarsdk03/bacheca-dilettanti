@@ -11,7 +11,7 @@ import {
 	parseProfileDetailParams,
 	type RawProfileDetailSearchParams,
 } from "@/features/dettagli-profilo/profile-detail-model";
-import {getProfileDetail} from "@/features/dettagli-profilo/server/profile-detail-query";
+import {getProfileDetail, getProfileDetailMetadata} from "@/features/dettagli-profilo/server/profile-detail-query";
 import {dynamicMetadata} from "@/server/metadata";
 import {profileMetadataDescription, profileStructuredData, profileTypeLabel,} from "@/server/structured-data";
 import {getAuthenticatedViewer} from "@/features/auth/server/queries";
@@ -40,7 +40,7 @@ export async function generateMetadata(
 	});
 
 	const path = profilePath(params.id, params.type);
-	const result = await loadProfileDetail(params.id, params.type);
+	const result = await getProfileDetailMetadata(params.id, params.type);
 	if (result.status !== "ok") return dynamicMetadata({
 		title: "Profilo non disponibile",
 		description: "Il profilo richiesto non è disponibile.",

@@ -1,0 +1,17 @@
+{
+  "name": "@bacheca/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./public-team-profiles": "./src/public-team-profiles.ts",
+    "./profile-images": "./src/profile-images.ts",
+    "./interest-reads": "./src/interest-reads.ts",
+    "./interest-writes": "./src/interest-writes.ts"
+  },
+  "dependencies": {
+    "@bacheca/domain": "0.1.0",
+    "@bacheca/database": "0.1.0",
+    "@supabase/supabase-js": "2.110.8"
+  }
+}

@@ -1,5 +1,6 @@
 "use server";
 
+import {logFailure} from "@/server/diagnostics";
 import "server-only";
 
 import {revalidatePath} from "next/cache";
@@ -34,7 +35,7 @@ async function verifyEmailLink(formData: FormData, kind: "recovery" | "signup"):
 			: await supabase.auth.exchangeCodeForSession(credential.value);
 
 		if (result.error || !result.data.session || !result.data.user) {
-			console.error("[auth-email-link] Verification failed", {kind, code: result.error?.code, status: result.error?.status});
+			logFailure("auth-email-link", "VERIFICATION_FAILED");
 			return {
 				status: "error",
 				message: isAuthServiceUnavailable(result.error) ? AUTH_SERVICE_UNAVAILABLE_MESSAGE : INVALID_LINK_MESSAGE,
@@ -44,14 +45,11 @@ async function verifyEmailLink(formData: FormData, kind: "recovery" | "signup"):
 		const {data: {user}, error: userError} = await supabase.auth.getUser();
 		if (userError || !user || user.id !== result.data.user.id || !user.email_confirmed_at) {
 			await supabase.auth.signOut({scope: "local"});
-			console.error("[auth-email-link] Verified session is unavailable", {kind, code: userError?.code});
+			logFailure("auth-email-link", "VERIFIED_SESSION_IS_UNAVAILABLE");
 			return {status: "error", message: "Non è stato possibile aprire la sessione. Richiedi un nuovo link."};
 		}
-	} catch (error) {
-		console.error("[auth-email-link] Verification unavailable", {
-			kind,
-			cause: error instanceof Error ? error.name : "unknown",
-		});
+	} catch {
+		logFailure("auth-email-link", "VERIFICATION_UNAVAILABLE");
 		return {status: "error", message: "Non è stato possibile verificare il link. Riprova tra poco."};
 	}
 

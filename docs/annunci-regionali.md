@@ -13,6 +13,14 @@ Implementazione del piano approvato il 2 novembre 2026. Le migrazioni e gli stru
 - Sponsor: annuncio unico, senza aggiungere campi; il badge usa la sede della squadra quando univoca. Campi e impianti mantengono la singola sede prevista dal form. Il badge regionale compare solo sulle card di `/annunci`; resta anche la riga «Zona/e di ricerca».
 - Per i professionisti, la revoca di una regione oscura la relativa copia con blocco amministrativo, conservando località e storico. Finché la regione è revocata, la copia non può essere resa pubblica. Il ripristino dell’autorizzazione non rimuove automaticamente il blocco. Il precedente comportamento di rimozione delle località resta valido per i record non ancora convertiti.
 
+### Wizard Web nella candidate 2.0
+
+Il percorso `/pubblica-annuncio` raccoglie tipo, dati profilo e recapiti privati, dettagli annuncio, poi conferma. Tornare a un passo conserva i campi e il file selezionato. Cambiare profilo o sottotipo Squadra apre una nuova compilazione e recupera gli eventuali recapiti salvati per quel sottoprofilo. Aprire i dettagli dalla tab o con **Avanti** applica gli stessi valori iniziali dal profilo. Il riepilogo calcola il numero di copie regionali dal payload dell’invio. Il pulsante di conferma blocca gli invii ravvicinati mentre attende la ricevuta e un retry conserva l’identificativo della compilazione. [Mappa Web e Admin](v2.0/blocks/B21.md)
+
+### Immagini nella candidate 2.0
+
+Il reader verifica la visibilità della copia richiesta e l’appartenenza del file alla pubblicazione prima di scaricarlo. Per gli annunci Web usa l’UUID Auth di chi ha caricato il file e la ricevuta dell’invio. Per quelli creati da Admin usa l’operatore e la ricevuta del gruppo. Quando il proprietario elimina una copia, il server verifica lo stesso legame e conserva il file finché un altro annuncio lo referenzia, comprese le copie nel cestino. Il limite di 40 milioni di pixel si applica ai nuovi upload. Il file servito conserva i byte originali e i metadati incorporati. [Contratto media e verifiche B10](v2.0/blocks/B10.md)
+
 ## Conversione dei dati preesistenti
 
 L’UUID originale rimane sulla prima regione in ordine alfabetico; i link e le interazioni esistenti rimangono su quell’UUID. Le altre copie hanno UUID nuovi e nessuna interazione inventata. Date, stato, privacy, oscuramento amministrativo e cestino restano conservati. La conversione non genera notifiche o nuova attività del profilo.
@@ -83,3 +91,13 @@ node --test tests/regional-publication-database.test.mjs tests/regional-publicat
 npm run typecheck
 npm run typecheck:admin
 ```
+
+## Pubblicazione Staff nella 2.0
+
+La creazione di un annuncio Staff sportivo verifica nel database il catalogo delle categorie ricercate e la disponibilità agli spostamenti per Web e Admin. Il retry con lo stesso identificativo può recuperare una ricevuta storica. Nel Web un errore di trasporto durante il submit conserva l’immagine per il nuovo tentativo. [Contratto, verifica e rilascio B12](v2.0/blocks/B12.md)
+
+## Ricerca nella directory
+
+Ogni annuncio regionale visibile concorre una sola volta al conteggio di ciascuna delle sue regioni. Le faccette riflettono testo e filtri specifici prima della selezione delle regioni. L’ordine usa la priorità registrata, la data e l’UUID. La scheda verifica separatamente la scadenza del badge.
+
+Il reader SQL applica queste regole in un’unica lettura per le pagine filtrate. La ricerca confronta tutti i termini come sottostringhe letterali del contenuto pubblico, comprese le etichette derivate e i riferimenti alle squadre. Per modificare un catalogo o una regola di visibilità, verificare entrambi i reader con le fixture di parità. [Attivazione e verifiche B14](v2.0/blocks/B14.md)

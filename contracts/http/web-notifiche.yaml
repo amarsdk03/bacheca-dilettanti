@@ -1,0 +1,212 @@
+webNotifications:
+  get:
+    operationId: webNotifications
+    summary: Notifiche
+    description: Account registrato richiesto. Il cursore usa insieme date e id.
+    x-consumer: fetchNotifications
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - items
+              - nextCursor
+              - unreadCount
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                    - id
+                    - type
+                    - createdAt
+                    - readAt
+                    - actor
+                    - target
+                    - targetKind
+                    - state
+                    - info
+                    - email
+                    - phone
+                    properties:
+                      id:
+                        type: string
+                        pattern: ^[1-9][0-9]{0,18}$
+                        example: '1'
+                      type:
+                        type: string
+                        enum:
+                        - interesse
+                        - follower
+                        - annuncio_seguito
+                        - stato_annuncio
+                        - segnalazione
+                        - profilo_speciale
+                        - novita
+                      createdAt:
+                        type: string
+                        example: '2026-12-01T10:00:00Z'
+                      readAt:
+                        type:
+                        - string
+                        - 'null'
+                      actor:
+                        anyOf:
+                        - type: 'null'
+                        - type: object
+                          required:
+                          - label
+                          - href
+                          properties:
+                            label:
+                              type: string
+                            href:
+                              type:
+                              - string
+                              - 'null'
+                      target:
+                        anyOf:
+                        - type: 'null'
+                        - type: object
+                          required:
+                          - label
+                          - href
+                          properties:
+                            label:
+                              type: string
+                            href:
+                              type:
+                              - string
+                              - 'null'
+                      targetKind:
+                        anyOf:
+                        - type: 'null'
+                        - type: string
+                          enum:
+                          - annuncio
+                          - profilo
+                      state:
+                        type:
+                        - string
+                        - 'null'
+                      info:
+                        type:
+                        - string
+                        - 'null'
+                      email:
+                        type:
+                        - string
+                        - 'null'
+                      phone:
+                        type:
+                        - string
+                        - 'null'
+                  maxItems: 20
+                nextCursor:
+                  anyOf:
+                  - type: 'null'
+                  - type: object
+                    required:
+                    - date
+                    - id
+                    properties:
+                      date:
+                        type: string
+                        example: '2026-12-01T10:00:00Z'
+                      id:
+                        type: string
+                        pattern: ^[1-9][0-9]{0,18}$
+                        example: '1'
+                unreadCount:
+                  type: integer
+            example:
+              items: []
+              nextCursor: null
+              unreadCount: 0
+      '400':
+        description: Filtri o cursore invalidi
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store
+        content:
+          application/json:
+            schema:
+              $ref: ./schemas.yaml#/Error
+            example:
+              error: Fixture
+      '401':
+        description: Account registrato richiesto
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store
+        content:
+          application/json:
+            schema:
+              $ref: ./schemas.yaml#/Error
+            example:
+              error: Fixture
+      '503':
+        description: Lettura indisponibile
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store
+        content:
+          application/json:
+            schema:
+              $ref: ./schemas.yaml#/Error
+            example:
+              error: Fixture
+    parameters:
+    - in: query
+      name: limit
+      required: false
+      schema:
+        type: integer
+        enum:
+        - 0
+        - 3
+        - 20
+        default: 20
+    - in: query
+      name: date
+      required: false
+      schema:
+        type: string
+        example: '2026-12-01T10:00:00Z'
+    - in: query
+      name: id
+      required: false
+      schema:
+        type: string
+        pattern: ^[1-9][0-9]{0,18}$
+        example: '1'
+    - in: query
+      name: type
+      required: false
+      schema:
+        type: string
+        enum:
+        - interesse
+        - follower
+        - annuncio_seguito
+        - stato_annuncio
+        - segnalazione
+        - profilo_speciale
+        - novita

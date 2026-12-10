@@ -1,3 +1,4 @@
+import {cache} from "react";
 import {publicContactProjection} from "@bacheca/announcements/features/annunci/public-contact-text";
 import {availableAnnouncementTypes} from "@/features/category-availability";
 import {countDirectoryRegions} from "@/components/navigation/directory-region-counts";
@@ -598,12 +599,7 @@ export async function loadPublicAnnouncementsByIds(ids: readonly string[]): Prom
 		const {data, error} = await publicAnnouncementQuery(supabase).in("uuid", uniqueIds.slice(offset, offset + 200));
 		if (error) throw new Error("SAVED_ANNOUNCEMENT_CONTENT_UNAVAILABLE");
 		const mapped = (await sanitizeAnnouncementTeamNames(supabase, data ?? [])).map(mapAnnouncement).filter((item): item is MappedAnnouncement => Boolean(item));
-		const [authors, teams] = await Promise.all([
-			loadOfficialAuthors(supabase, mapped),
-			loadAnnouncementTeams(supabase, mapped),
-			loadAnnouncementCardProfiles(supabase, mapped),
-		]);
-		announcements.push(...mapped.map((item) => withLoadedRelations(item, authors.authors, teams, authors.error)));
+		announcements.push(...await hydrateAnnouncementCards(supabase, mapped));
 	}
 	return announcements;
 }
@@ -694,7 +690,15 @@ async function loadAnnouncementTeams(
 }
 
 async function loadAnnouncementCardProfiles(supabase: SupabaseClient<Database>, announcements: readonly MappedAnnouncement[]) {
-	const ids = [...new Set(announcements.flatMap(({authorId}) => authorId ? [authorId] : []))];
+	const byAuthor = new Map<string, MappedAnnouncement[]>();
+	for (const announcement of announcements) {
+		const {authorId, item: {profileType}} = announcement;
+		if (!authorId || !["squadra", "servizi-consulenze", "creators"].includes(profileType)) continue;
+		const items = byAuthor.get(authorId) ?? [];
+		items.push(announcement);
+		byAuthor.set(authorId, items);
+	}
+	const ids = [...byAuthor.keys()];
 	for (let offset = 0; offset < ids.length; offset += AUTHOR_BATCH_SIZE) {
 		const {data, error} = await supabase.from("profilo").select(`
 			uuid,
@@ -713,8 +717,7 @@ async function loadAnnouncementCardProfiles(supabase: SupabaseClient<Database>, 
 				const region = cleanText(location.regione, 100);
 				return region && typeof location.sottoprofilo === "string" ? [{region, city: cleanText(location.citta, 100), sottoprofilo: location.sottoprofilo}] : [];
 			});
-			for (const announcement of announcements) {
-				if (announcement.authorId !== row.uuid) continue;
+			for (const announcement of byAuthor.get(raw.uuid) ?? []) {
 				const profileType = announcement.item.profileType;
 				announcement.cardProfile = {
 					teamCategory: profileType === "squadra" && team?.nascosto === false ? currentCategoryLabel(cleanText(team.categoria_attuale, 160), cleanText(team.torneo_attuale_nome, 120)) : null,
@@ -796,16 +799,57 @@ export async function loadRelatedPublicAnnouncements(
 				return Number(rightLocal) - Number(leftLocal);
 			})
 			.slice(0, 3);
-		const [authorResult, teams] = await Promise.all([
-			loadOfficialAuthors(supabase, mapped),
-			loadAnnouncementTeams(supabase, mapped),
-			loadAnnouncementCardProfiles(supabase, mapped),
-		]);
-		return mapped.map((item) => withLoadedRelations(item, authorResult.authors, teams, authorResult.error));
+		return await hydrateAnnouncementCards(supabase, mapped);
 	} catch (error) {
 		logQueryError("related-unexpected", error);
 		return [];
 	}
+}
+
+async function hydrateAnnouncementCards(supabase: SupabaseClient<Database>, page: MappedAnnouncement[]) {
+	const [authorResult, teams] = await Promise.all([
+		loadOfficialAuthors(supabase, page),
+		loadAnnouncementTeams(supabase, page),
+		loadAnnouncementCardProfiles(supabase, page),
+	]);
+	return page.map(item => withLoadedRelations(item, authorResult.authors, teams, authorResult.error));
+}
+
+function isDirectoryRow(row: unknown): row is AnnouncementQueryRow {
+	return isRecord(row) && typeof row.uuid === "string" && isValidAnnouncementId(row.uuid)
+		&& typeof row.tipologia_annuncio === "string" && isActiveAnnouncementType(row.tipologia_annuncio)
+		&& availableAnnouncementTypes.includes(row.tipologia_annuncio)
+		&& row.stato_annuncio === "pubblicato" && row.nascosto === false && row.privato === false
+		&& Array.isArray(row.localita_annuncio)
+		&& (row[row.tipologia_annuncio] === null || isRecord(row[row.tipologia_annuncio]));
+}
+
+async function sqlDirectoryPage(supabase: SupabaseClient<Database>, query: AnnouncementDirectoryQuery, types: ActiveAnnouncementType[]) {
+	const entries = query.types.length === 1 ? getAnnouncementFilterEntries(query.filters) : [];
+	const filters = Object.fromEntries(entries.filter(([key]) => key !== "regione" && key !== "ricercaSquadra")
+		.map(([key, value]) => [key, normalizeAnnouncementSearchText(value)]));
+	const {data, error} = await supabase.rpc("announcement_directory_v1", {
+		p_types: types, p_tokens: normalizeAnnouncementSearchText(query.q).split(/\s+/).filter(Boolean),
+		p_filters: filters, p_regions: query.filters.regione.map(normalizeAnnouncementSearchText),
+		p_page: query.page, p_last_year: new Date().getFullYear(),
+		p_labels: Object.fromEntries(types.map(type => [type, announcementOption(type).label])),
+	});
+	if (error) throw error;
+	if (!isRecord(data) || typeof data.total !== "number" || !Number.isSafeInteger(data.total) || data.total < 0
+		|| !isRecord(data.regionCounts) || !Array.isArray(data.rows)) throw new Error("Risposta directory non valida");
+	const totalPages = Math.max(1, Math.ceil(data.total / ANNOUNCEMENTS_PER_PAGE));
+	const currentPage = Math.min(query.page, totalPages);
+	const rows: unknown[] = data.rows;
+	if (data.currentPage !== currentPage || rows.length !== Math.min(ANNOUNCEMENTS_PER_PAGE, data.total - (currentPage - 1) * ANNOUNCEMENTS_PER_PAGE)
+		|| !rows.every(isDirectoryRow)) throw new Error("Pagina directory non valida");
+	const regionCounts: Record<string, number> = Object.create(null);
+	for (const [region, count] of Object.entries(data.regionCounts)) {
+		if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 1) throw new Error("Conteggio regionale non valido");
+		regionCounts[region] = count;
+	}
+	const page = rows.map(mapAnnouncement).filter((item): item is MappedAnnouncement => item !== null);
+	return {announcements: await hydrateAnnouncementCards(supabase, page), total: data.total, currentPage, totalPages,
+		regionCounts: {...regionCounts}, error: false};
 }
 
 export async function loadPublicAnnouncementDirectory(
@@ -850,24 +894,17 @@ export async function loadPublicAnnouncementDirectory(
 			const page = (await sanitizeAnnouncementTeamNames(supabase, pageResult.data ?? []))
 				.map(mapAnnouncement)
 				.filter((item): item is MappedAnnouncement => Boolean(item));
-			const [authorResult, teams] = await Promise.all([
-				loadOfficialAuthors(supabase, page),
-				loadAnnouncementTeams(supabase, page),
-				loadAnnouncementCardProfiles(supabase, page),
-			]);
-
 			return {
-				announcements: page.map((item) => withLoadedRelations(
-					item,
-					authorResult.authors,
-					teams,
-					authorResult.error,
-				)),
+				announcements: await hydrateAnnouncementCards(supabase, page),
 				total,
 				currentPage,
 				totalPages,
 				error: false,
 			};
+		}
+
+		if (process.env.ANNOUNCEMENT_DIRECTORY_READER === "sql") {
+			return await sqlDirectoryPage(supabase, query, requestedTypes);
 		}
 
 		const rows: AnnouncementQueryRow[] = [];
@@ -906,20 +943,9 @@ export async function loadPublicAnnouncementDirectory(
 		const currentPage = Math.min(query.page, totalPages);
 		const start = (currentPage - 1) * ANNOUNCEMENTS_PER_PAGE;
 		const page = filtered.slice(start, start + ANNOUNCEMENTS_PER_PAGE);
-		const [authorResult, teams] = await Promise.all([
-			loadOfficialAuthors(supabase, page),
-			loadAnnouncementTeams(supabase, page),
-			loadAnnouncementCardProfiles(supabase, page),
-		]);
-
 		return {
 			regionCounts,
-			announcements: page.map((item) => withLoadedRelations(
-				item,
-				authorResult.authors,
-				teams,
-				authorResult.error,
-			)),
+			announcements: await hydrateAnnouncementCards(supabase, page),
 			total,
 			currentPage,
 			totalPages,
@@ -940,11 +966,7 @@ async function loadSimilarPublicAnnouncements(supabase: SupabaseClient<Database>
 			.order("uuid", {ascending: false}).limit(6);
 		if (error) throw error;
 		const mapped = (await sanitizeAnnouncementTeamNames(supabase, data ?? [])).map(mapAnnouncement).filter((item): item is MappedAnnouncement => Boolean(item));
-		const [authorResult, teams] = await Promise.all([
-			loadOfficialAuthors(supabase, mapped), loadAnnouncementTeams(supabase, mapped),
-			loadAnnouncementCardProfiles(supabase, mapped),
-		]);
-		return {announcements: mapped.map(item => withLoadedRelations(item, authorResult.authors, teams, authorResult.error)), unavailable: false};
+		return {announcements: await hydrateAnnouncementCards(supabase, mapped), unavailable: false};
 	} catch (error) {
 		logQueryError("similar", error);
 		return {announcements: [], unavailable: true};
@@ -971,13 +993,8 @@ export async function loadPublicProfileAnnouncements(
 		}
 
 		const mapped = (await sanitizeAnnouncementTeamNames(supabase, data ?? [])).map(mapAnnouncement).filter((item): item is MappedAnnouncement => Boolean(item));
-		const [authorResult, teams] = await Promise.all([
-			loadOfficialAuthors(supabase, mapped),
-			loadAnnouncementTeams(supabase, mapped),
-			loadAnnouncementCardProfiles(supabase, mapped),
-		]);
 		return {
-			announcements: mapped.map(item => withLoadedRelations(item, authorResult.authors, teams, authorResult.error)),
+			announcements: await hydrateAnnouncementCards(supabase, mapped),
 			announcementCount: count,
 			unavailable: false,
 		};
@@ -1000,10 +1017,8 @@ async function loadAnnouncementSaveCount(supabase: SupabaseClient<Database>, id:
 	}
 }
 
-export async function loadPublicAnnouncementDetail(
-	id: string,
-): Promise<AnnouncementDetailResult> {
-	if (!isValidAnnouncementId(id)) return {status: "not-found"};
+const loadAnnouncementDetailBase = cache(async (id: string) => {
+	if (!isValidAnnouncementId(id)) return {status: "not-found" as const};
 
 	try {
 		const supabase = createAdminClient();
@@ -1012,50 +1027,95 @@ export async function loadPublicAnnouncementDetail(
 			.maybeSingle();
 		if (error) {
 			logQueryError("detail", error);
-			return {status: "error"};
+			return {status: "error" as const};
 		}
 		if (!data || !isActiveAnnouncementType(data.tipologia_annuncio)) {
-			return {status: "not-found"};
+			return {status: "not-found" as const};
 		}
 
 		await sanitizeAnnouncementTeamNames(supabase, [data]);
 		const mapped = mapAnnouncement(data);
-		if (!mapped) return {status: "not-found"};
-		const content = announcementContent(data.tipologia_annuncio, detailForType(data, data.tipologia_annuncio), announcementLocations(data), true, data.titolo_annuncio);
-		const isListed = isAnnouncementListed(data.stato_annuncio, data.nascosto, data.privato);
-		const [authorResult, linkedTeams, linkResult, mediaResult, saveCount, similar] = await Promise.all([
+		if (!mapped) return {status: "not-found" as const};
+		const content = announcementContent(mapped.item.type, detailForType(data, mapped.item.type), announcementLocations(data), true, data.titolo_annuncio);
+		return {status: "success" as const, id, supabase, data, mapped, content};
+	} catch (error) {
+		logQueryError("detail-unexpected", error);
+		return {status: "error" as const};
+	}
+});
+
+type AnnouncementDetailBase = Extract<Awaited<ReturnType<typeof loadAnnouncementDetailBase>>, {status: "success"}>;
+
+const loadAnnouncementHeading = cache(async ({id, supabase, mapped, data, content}: AnnouncementDetailBase) => {
+	try {
+		const [authorResult, mediaResult] = await Promise.all([
 			loadOfficialAuthors(supabase, [mapped]),
-			loadAnnouncementTeams(supabase, [mapped]),
-			supabase
-				.from("link_social_annuncio")
-				.select("sublink")
-				.eq("uuid_annuncio", data.uuid)
-				.eq("piattaforma", "link_annuncio")
-				.order("id", {ascending: true})
-				.limit(1)
-				.maybeSingle(),
-			supabase
-				.from("media_annuncio")
-				.select("id")
-				.eq("uuid_annuncio", data.uuid)
-				.like("formato_media", "image/%")
-				.limit(1),
-			isListed ? loadAnnouncementSaveCount(supabase, id) : Promise.resolve(null),
+			supabase.from("media_annuncio").select("id")
+				.eq("uuid_annuncio", id).like("formato_media", "image/%").limit(1),
+		]);
+		if (mediaResult.error) logQueryError("share-image", mediaResult.error);
+		const shareImageUrl = !mediaResult.error && mediaResult.data?.length
+			? `/api/metadata/annuncio-immagine?${new URLSearchParams({id}).toString()}`
+			: null;
+		return {
+			status: "success" as const,
+			authorResult,
+			announcement: {
+				...withLoadedAuthor(mapped, authorResult.authors, authorResult.error),
+				location: content.location,
+				isListed: isAnnouncementListed(data.stato_annuncio, data.nascosto, data.privato),
+				moderationStatus: data.stato_annuncio,
+				shareImageUrl,
+			},
+		};
+	} catch (error) {
+		logQueryError("detail-heading", error);
+		return {status: "error" as const};
+	}
+});
+
+export async function loadPublicAnnouncementMetadata(id: string) {
+	const base = await loadAnnouncementDetailBase(id);
+	if (base.status !== "success") return {status: base.status};
+	const heading = await loadAnnouncementHeading(base);
+	if (heading.status !== "success") return {status: heading.status};
+	const {title, description, typeLabel, location, author, moderationStatus, isListed, shareImageUrl} = heading.announcement;
+	return {status: "success" as const, announcement: publicContactProjection({
+		title, description, typeLabel, location, author, moderationStatus, isListed, shareImageUrl,
+	})};
+}
+
+export async function loadPublicAnnouncementDetail(id: string): Promise<AnnouncementDetailResult> {
+	try {
+		const base = await loadAnnouncementDetailBase(id);
+		if (base.status !== "success") return {status: base.status};
+		const {supabase, data, mapped, content} = base;
+		const isListed = isAnnouncementListed(data.stato_annuncio, data.nascosto, data.privato);
+		// Linked-team hydration mutates the item used by the page. The shared
+		// query result remains available to metadata independently of that work.
+		const pageItem = {...mapped};
+		const authorDetails = loadAnnouncementHeading(base).then(async heading => {
+			if (heading.status !== "success") return null;
+			const {author} = heading.announcement;
+			const [anonymousAuthorInfo, authorProfile] = await Promise.all([
+				author.kind === "anonymous" ? loadAnonymousAuthorInfo(supabase, mapped.authorId, mapped.item.profileType) : null,
+				loadAnnouncementAuthorProfile(supabase, mapped.authorId, author),
+			]);
+			return {heading, anonymousAuthorInfo, authorProfile};
+		});
+		const [details, linkedTeams, linkResult, saveCount, similar] = await Promise.all([
+			authorDetails,
+			loadAnnouncementTeams(supabase, [pageItem]),
+			supabase.from("link_social_annuncio").select("sublink").eq("uuid_annuncio", data.uuid)
+				.eq("piattaforma", "link_annuncio").order("id", {ascending: true}).limit(1).maybeSingle(),
+			isListed ? loadAnnouncementSaveCount(supabase, id) : null,
 			loadSimilarPublicAnnouncements(supabase, id, mapped.item.type, mapped.item.publicationId),
 		]);
-
+		if (!details) return {status: "error"};
+		const {heading, anonymousAuthorInfo, authorProfile} = details;
 		if (linkResult.error) logQueryError("detail-link", linkResult.error);
-		if (mediaResult.error) logQueryError("share-image", mediaResult.error);
-		const hasShareImage = !mediaResult.error && Boolean(mediaResult.data?.length);
-		const announcementLink = linkResult.error
-			? null
-			: validExternalAnnouncementLink(linkResult.data?.sublink);
-
-		const announcement = withLoadedRelations(mapped, authorResult.authors, linkedTeams, authorResult.error);
-		const anonymousAuthorInfo = announcement.author.kind === "anonymous"
-			? await loadAnonymousAuthorInfo(supabase, mapped.authorId, announcement.profileType)
-			: null;
-		const authorProfile = await loadAnnouncementAuthorProfile(supabase, mapped.authorId, announcement.author);
+		const announcementLink = linkResult.error ? null : validExternalAnnouncementLink(linkResult.data?.sublink);
+		const announcement = withLoadedRelations(pageItem, heading.authorResult.authors, linkedTeams, heading.authorResult.error);
 		const sections = buildAnnouncementDetailSections({
 			type: announcement.type, fields: content.fields, facts: content.facts,
 			locations: content.locations, authorProfile, raw: detailForType(data, announcement.type),
@@ -1071,9 +1131,7 @@ export async function loadPublicAnnouncementDetail(
 				moderationStatus: data.stato_annuncio,
 				isListed,
 				announcementLink,
-				shareImageUrl: hasShareImage
-					? `/api/metadata/annuncio-immagine?${new URLSearchParams({id}).toString()}`
-					: null,
+				shareImageUrl: heading.announcement.shareImageUrl,
 				location: content.location,
 				locations: content.locations,
 				facts: content.facts,

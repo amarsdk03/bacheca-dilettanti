@@ -1,0 +1,67 @@
+adminProfileImage:
+  get:
+    operationId: adminProfileImage
+    summary: Foto profilo Admin
+    description: Verifica della sessione Admin prima della lettura. Accesso negato rappresentato da 404.
+    x-consumer: ProfilesWorkspace e avatar Admin
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Contenuto immagine
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          X-Content-Type-Options:
+            required: true
+            schema:
+              const: nosniff
+        content:
+          image/webp:
+            schema:
+              type: string
+              format: binary
+              example: Byte sintetici
+            example: Byte sintetici
+      '404':
+        description: Immagine assente o non accessibile, risposta vuota
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          X-Content-Type-Options:
+            required: true
+            schema:
+              const: nosniff
+    parameters:
+    - in: query
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+        example: f0000000-0000-4000-8000-000000000001
+    - in: query
+      name: type
+      required: true
+      schema:
+        type: string
+        enum:
+        - main
+        - giocatore
+        - squadra
+        - staff-sportivo
+        - arbitro
+        - torneo-evento
+        - campi-impianti-sportivi
+        - servizi-consulenze
+        - creators
+    - in: query
+      name: v
+      required: false
+      description: Revisione del link. Il gestore risolve il percorso corrente.
+      schema:
+        type: string

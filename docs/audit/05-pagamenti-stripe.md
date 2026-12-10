@@ -1,5 +1,7 @@
 # 05 — Pagamenti Stripe e flussi prioritari preesistenti
 
+Il [collaudo B25](../v2.0/blocks/B25.md) riporta gli esiti delle route Web e delle RPC con eventi firmati sintetici, inclusi retry, rimborsi cumulativi e consegne fuori ordine.
+
 ## 1. Obiettivo e ambito
 
 Verificare checkout delle bozze prioritarie preesistenti, autenticazione, importi, webhook, eventi fuori ordine, riconciliazione e rimborsi. Analisi locale del **2026-09-29**, commit `9fc87c7ddc41bb77bb8620bcef70bc87a245b58b`; nessun checkout, pagamento o rimborso reale creato.

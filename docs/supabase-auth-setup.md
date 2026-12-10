@@ -17,7 +17,7 @@ SUPABASE_SECRET_KEY=<server-secret-key>
 
 ## Provisioning database durante la registrazione
 
-La Server Action di `/registrati` valida l’intero wizard e prepara un intento monouso, valido 15 minuti. Il trigger su `auth.users` consuma quell’intento nella stessa transazione che crea l’utente e inserisce:
+Nella candidate 2.0 il visitatore verifica prima la propria email tramite codice, poi sceglie la password e compila il profilo. La Server Action verifica la sessione, valida il wizard e prepara un intento monouso di 15 minuti. La RPC di sessione `complete_registration_v1` consuma l’intento associato alla stessa email e registra in transazione
 
 - la riga in `public.utente`;
 - il profilo base in `public.profilo`;
@@ -44,7 +44,7 @@ La verifica crea o apre una sessione Auth passwordless. La riga `public.utente` 
 
 Per un utente con `registrato_il IS NULL` il database applica atomicamente il limite di un annuncio ogni 24 ore sulla email Auth verificata e normalizzata. Il limite resta attivo anche se la sessione OTP è ancora presente; un account registrato salta sia OTP sia limite. Il `submissionId` rende idempotenti i retry. Non vengono letti o salvati indirizzi IP e non viene creato alcun cookie applicativo per riconoscere l'ospite.
 
-Se l'email appartiene già a una riga `utente` registrata, il wizard non invia l'OTP e invita ad accedere. La tabella `public.codici_otp` non è usata da questo flusso: generazione, scadenza e tentativi sono gestiti da Supabase Auth.
+Il primo passo espone lo stesso stato e le stesse istruzioni per ogni indirizzo valido. Gli account registrati accedono con password e le registrazioni pendenti possono usare il link già ricevuto. Supabase Auth emette e verifica i codici. Le quote applicative precedono la ricerca dell’identità e la verifica del codice. [Contratto B11](v2.0/blocks/B11.md)
 
 La RPC server-only `get_registration_email_identity_v1` confronta `auth.users` e `public.utente` e restituisce uno dei quattro stati `new_email`, `recovery_required`, `signup_pending` o `registered`. Nessun client può invocarla direttamente. Questo evita di scambiare per nuova una identità presente soltanto in Supabase Auth.
 
@@ -82,7 +82,7 @@ Il template **Confirm signup** deve gestire entrambi i percorsi, perché Supabas
 La configurazione completa è in `supabase/templates/confirmation.html`. La struttura della condizione è:
 
 ```html
-{{ if eq .Data.email_flow "announcement_otp" }}
+{{ if or (eq .Data.email_flow "announcement_otp") (eq .Data.email_flow "registration_otp") }}
   <p>{{ .Token }}</p>
 {{ else if eq .Data.email_flow "account_signup" }}
   <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=email">
@@ -93,7 +93,7 @@ La configurazione completa è in `supabase/templates/confirmation.html`. La stru
 {{ end }}
 ```
 
-La registrazione con password imposta `user_metadata.email_flow = account_signup`. `/auth/confirm` mostra prima una pagina di conferma; il clic sul pulsante verifica il token sul server, crea la sessione e reindirizza a `/il-tuo-profilo`. Il GET non consuma il token, così un'anteprima automatica del link non lo esaurisce. La schermata finale di registrazione e l'errore `email_not_confirmed` del login permettono di richiedere un nuovo link tramite `auth.resend({type: "signup"})`.
+Le nuove registrazioni usano `registration_otp`. Il ramo `account_signup` serve i link storici e il reinvio dalla pagina di accesso. Il clic su `/auth/confirm` verifica il token e apre il profilo. Un GET di anteprima lascia utilizzabile il link.
 
 I vecchi link che arrivano direttamente a `/auth/confirm?code=...` restano compatibili. Un `?code=...` o `?token_hash=...` arrivato alla homepage è ambiguo e mostra la pagina per richiedere un nuovo messaggio, senza essere trattato come conferma di registrazione.
 
@@ -121,11 +121,7 @@ Per registrazioni pubbliche configura un provider SMTP dedicato: il servizio pre
 
 ## Errori HTTP 500 di Supabase Auth
 
-Un `AuthRetryableFetchError` con `status: 500` e messaggio `{}` non identifica la causa del problema: la versione del client Auth installata non conserva il corpo della risposta per gli errori del server. I client Supabase server e admin registrano quindi una voce `[supabase-auth] HTTP request failed` con percorso, stato, codice restituito, messaggio e identificativo della richiesta, se disponibile. Il log non include body della richiesta, cookie o header di autenticazione; email, URL e credenziali riconoscibili nei messaggi vengono oscurati.
-
-Per risalire alla causa, cerca la stessa richiesta nei log Auth e Postgres del progetto Supabase, usando orario e identificativo. Controlla l'errore SQL originale prima di modificare trigger, vincoli o permessi: il solo HTTP 500 non dimostra che siano sbagliati il numero o i dati dei sottoprofili.
-
-Dopo un errore temporaneo di registrazione l'app verifica nuovamente lo stato dell'email senza inviare altri messaggi. Mostra la conferma soltanto se la registrazione risulta salvata e in attesa di verifica. L'intent associato all'email conserva la normale scadenza di 15 minuti, così una richiesta ancora in corso non viene invalidata dalla pulizia immediata. Gli errori temporanei del servizio durante la conferma email vengono distinti dai link effettivamente scaduti o non validi.
+Il fetch Auth registra un errore 5xx con operazione, esito, codice applicativo e identificativo di correlazione generato sul server. L’applicazione evita la lettura del corpo per la diagnostica e restituisce la risposta originale all’SDK. Gli identificativi di correlazione applicativi sono locali. Per una diagnosi del provider il responsabile può consultare gli strumenti autorizzati usando orario e operazione.
 
 Se il log Postgres riporta `permission denied for schema private` (`42501`) al `COMMIT`, con contesto `private.track_profile_activity()` e utente `supabase_auth_admin`, applica `supabase/migrations/20261022230902_fix_deferred_activity_trigger_permissions.sql` come `postgres`. Il trigger differito stava eseguendo la funzione interna con i privilegi di Auth: l'email poteva partire prima del rollback che annullava la creazione dell'account. La migrazione imposta `SECURITY DEFINER`, proprietario `postgres` e `search_path` vuoto sui soli trigger di attività di profili e annunci, mantenendo privati schema, tabelle e helper.
 
@@ -135,10 +131,10 @@ Dopo l'applicazione ripeti la registrazione e usa l'email ricevuta dal nuovo ten
 
 Prova il flusso in un ambiente configurato:
 
-- la registrazione termina con la schermata “Controlla la tua email” e non effettua l'accesso automatico;
-- l'email di una nuova registrazione mostra il link di conferma e non il testo per la pubblicazione anonima;
-- il reinvio dalla schermata finale o dal login genera nuovamente il link di conferma;
-- prima dell’invio dell’email esistono già `utente`, `profilo`, i sottoprofili selezionati e le relative località;
+- dopo il codice e il completamento del profilo si apre l’area personale;
+- l’email di una nuova registrazione mostra un codice a sei cifre;
+- il reinvio dal login genera un link per una registrazione pendente;
+- la registrazione ufficiale avviene dopo il codice e il completamento del wizard;
 - prima della conferma, il login mostra il messaggio che richiede la verifica e `/il-tuo-profilo` non è accessibile;
 - il link ricevuto via email mostra la conferma e, dopo un clic, apre `/il-tuo-profilo`;
 - un link non valido o scaduto mostra un avviso e permette di richiederne uno nuovo;
@@ -148,8 +144,8 @@ Prova il flusso in un ambiente configurato:
 - l'email del primo OTP anonimo mostra il codice a sei cifre anche se Supabase usa internamente il template **Confirm signup**;
 - un OTP valido crea la sessione e il primo annuncio crea `utente`, snapshot profilo, annuncio e ricevuta nella stessa transazione;
 - un secondo annuncio entro 24 ore con la stessa identità non registrata viene rifiutato, mentre un account registrato non ha questo limite;
-- un'email già registrata mostra l'invito ad accedere senza inviare il codice;
+- la schermata di richiesta codice mostra le stesse istruzioni per un account esistente e uno nuovo;
 - dopo il logout, `/registrati` riconosce un'email publishing-only, verifica nuovamente la stessa identità via OTP e rende disponibili nel profilo gli annunci già legati allo stesso utente interno;
 - `/registrati` riconosce anche una identità Auth rimasta senza `public.utente` dopo un flusso interrotto;
-- una registrazione già predisposta ma non confermata reinvia il link di signup invece di aprire il recupero OTP;
+- la richiesta OTP conserva il link già emesso per una registrazione pendente;
 - il logout rimuove la sessione del dispositivo corrente.

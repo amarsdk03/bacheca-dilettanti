@@ -5,7 +5,7 @@ import {CONTACT_EMAIL, INSTAGRAM_URL, WHATSAPP_URL} from "@/const/contactConstan
 
 export default function Contatti() {
 	return (
-		<main className="bg-neutral-50 px-4 py-14 sm:px-6 lg:px-8 lg:py-24">
+		<div className="bg-neutral-50 px-4 py-14 sm:px-6 lg:px-8 lg:py-24">
 			<div className="mx-auto max-w-3xl">
 				<header className="text-center">
 					<p className="text-xs font-semibold uppercase tracking-[0.22em] text-fuchsia-700">
@@ -78,6 +78,6 @@ export default function Contatti() {
 					</div>
 				</section>
 			</div>
-		</main>
+		</div>
 	);
 }

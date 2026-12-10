@@ -60,7 +60,7 @@ export default function DettagliAnnuncioPubblico({
 }: DettagliAnnuncioPubblicoProps) {
 	return (
 		<div className="public-profile-page min-h-[calc(100vh-4rem)]" style={{"--profile-accent": result.status === "success" ? getProfileAccent(result.announcement.profileType) : "var(--brand-indigo)"} as CSSProperties}>
-			<main className="relative mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+			<div className="relative mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
 				<div className="flex items-center justify-between gap-3">
 					<AnnouncementHistoryBackButton />
 				</div>
@@ -68,7 +68,7 @@ export default function DettagliAnnuncioPubblico({
 				<div className="flex justify-center pt-2">
 					<AnnouncementHistoryBackButton label="Torna indietro" variant="outline" size="lg" />
 				</div>
-			</main>
+			</div>
 		</div>
 	);
 }

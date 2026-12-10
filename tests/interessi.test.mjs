@@ -23,6 +23,7 @@ function loader(stubs = {}) {
 		new Function("require", "module", "exports", outputText)((name) => {
 			if (name in stubs) return stubs[name];
 			if (name === "server-only") return {};
+			if (name.startsWith("@bacheca/backend/")) return load(require.resolve(name));
 			const sharedPrefix = "@bacheca/announcements/";
 			if (name.startsWith(sharedPrefix)) {
 				const base = path.join(root, "packages/announcements/src", name.slice(sharedPrefix.length));
@@ -97,13 +98,17 @@ test("messages are optional, normalize line endings and count Unicode characters
 
 function actionFixture(viewer = account, rpcResponse = {status: "success"}) {
 	const calls = [];
+	let clients = 0;
 	const load = loader({
 		"@/features/auth/server/queries": {getAuthenticatedViewer: async () => viewer},
-		"@/lib/supabase/admin": {createAdminClient: () => ({rpc: async (name, args) => {
-			calls.push({name, args}); return {data: rpcResponse, error: null};
-		}})},
+		"@/lib/supabase/admin": {createAdminClient: () => {
+			clients++;
+			return {rpc: async (name, args) => {
+				calls.push({name, args}); return {data: rpcResponse, error: null};
+			}};
+		}},
 	});
-	return {calls, action: load("apps/web/src/features/interessi/server/actions.ts").submitInterest};
+	return {calls, get clients() {return clients;}, action: load("apps/web/src/features/interessi/server/actions.ts").submitInterest};
 }
 
 test("server action rejects guests, incomplete accounts and invalid forms without any write", async () => {
@@ -111,6 +116,7 @@ test("server action rejects guests, incomplete accounts and invalid forms withou
 		const fixture = actionFixture(viewer);
 		assert.equal((await fixture.action(target, form())).status, status);
 		assert.equal(fixture.calls.length, 0);
+		assert.equal(fixture.clients, 0);
 	}
 	const fixture = actionFixture();
 	assert.equal((await fixture.action({...target, profileType: "wrong"}, form())).status, "error");
@@ -118,6 +124,7 @@ test("server action rejects guests, incomplete accounts and invalid forms withou
 		assert.equal((await fixture.action(target, form(overrides))).status, "error");
 	}
 	assert.equal(fixture.calls.length, 0);
+	assert.equal(fixture.clients, 0);
 });
 
 test("server action derives app identity from the session and persists only validated data", async () => {
@@ -131,6 +138,13 @@ test("server action derives app identity from the session and persists only vali
 		p_message: "Disponibile per un colloquio",
 	}}]);
 	assert.equal((await actionFixture(account, {status: "own_target"}).action(target, form())).status, "error");
+	const pending = actionFixture(account, {status: "success", moderationStatus: "pending"});
+	assert.deepEqual(await pending.action({kind: "annuncio", id: targetId.toUpperCase()}, form()),
+		{status: "success", awaitingModeration: true});
+	assert.equal(pending.calls[0].args.p_target_uuid, targetId);
+	assert.equal(pending.calls[0].args.p_target_profile_type, null);
+	const limited = {status: "target_limit", retryAt: "2026-12-03T23:00:00Z"};
+	assert.deepEqual(await actionFixture(account, limited).action(target, form()), model.interestRpcResult(limited));
 });
 
 test("private history validates the request and uses only the caller's session", async () => {
@@ -147,9 +161,10 @@ test("private history validates the request and uses only the caller's session",
 		"@/lib/supabase/server": {createClient: async () => ({rpc: async (name, args) => {
 			calls.push({name, args});
 			return {data: {items: [{id: "1", createdAt: cursor.date, senderType: "giocatore",
-				sender: {label: "Giocatore", href: null}, targetKind: "annuncio",
+				sender: {label: "Giocatore", href: null, email: "private@example.test"}, targetKind: "annuncio",
 				target: {label: "Annuncio", href: "/dettagli-annuncio?id=" + targetId},
-				email: "sender@example.test", phone: null, message: "Testo <b>semplice</b>"}], nextCursor: null}, error: null};
+				email: "sender@example.test", phone: null, message: "Testo <b>semplice</b>",
+				recipientEmail: "private@example.test"}], nextCursor: null}, error: null};
 		}})},
 	});
 	const {loadInterestHistory} = load("apps/web/src/features/interessi/server/history.ts");
@@ -165,7 +180,41 @@ test("private history validates the request and uses only the caller's session",
 	assert.equal(result.page.items[0].target.href, "/dettagli-annuncio?id=" + targetId);
 	assert.equal(result.page.items[0].email, "sender@example.test");
 	assert.equal(result.page.items[0].message, "Testo <b>semplice</b>");
+	assert.doesNotMatch(JSON.stringify(result.page), /private@example\.test/);
+	assert.equal(Object.hasOwn(result.page.items[0], "moderationStatus"), false);
 	assert.deepEqual(calls, [{name: "my_interest_history", args: {p_direction: "ricevute", p_cursor_date: cursor.date, p_cursor_id: cursor.id}}]);
+});
+
+test("interest readers reject incomplete pages and only project fields allowed for the viewer", async () => {
+	const {readInterestHistory, readInterestQueue} = loader()(require.resolve("@bacheca/backend/interest-reads"));
+	const date = "2026-11-29T10:00:00.123456+00:00";
+	const historical = {
+		id: "9007199254740993", createdAt: date, senderType: "giocatore",
+		sender: {label: "Profilo non disponibile", href: null},
+		targetKind: "annuncio", target: {label: "Annuncio non disponibile", href: null},
+		email: null, phone: "0123456789", message: null,
+	};
+	const reply = (items, nextCursor = null) => ({rpc: async () => ({data: {items, nextCursor}, error: null})});
+	assert.deepEqual(await readInterestHistory(reply([historical]), "inviate", null), {items: [historical], nextCursor: null});
+	const older = {...historical, id: "9007199254740992"};
+	for (const item of [null, {...older, message: undefined}, {...older, createdAt: "2026-02-31T10:00:00Z"},
+		{...older, sender: {label: "Profilo", href: "/profilo-inesistente"}}, historical]) {
+		assert.equal(await readInterestHistory(reply([historical, item]), "ricevute", null), null);
+	}
+	assert.equal(await readInterestHistory(reply([historical], {id: historical.id, date}), "ricevute", null), null);
+	const rejection = {...historical, moderationStatus: "rejected", moderationReason: "Motivo"};
+	assert.deepEqual(await readInterestHistory(reply([rejection]), "ricevute", null), {
+		items: [{...historical, moderationStatus: null, moderationReason: null}], nextCursor: null,
+	});
+
+	const adminItem = {
+		id: historical.id, createdAt: date, senderType: historical.senderType, senderProfileId: userId,
+		targetKind: "annuncio", targetId, targetTitle: null, message: null, reason: null, decidedAt: null, decidedBy: null,
+	};
+	assert.deepEqual(await readInterestQueue(reply([{...adminItem, email: "private@example.test", phone: "0123456789"}]), "approved", null),
+		{items: [adminItem], nextCursor: null});
+	assert.equal(await readInterestQueue(reply([adminItem, {...adminItem, id: older.id, decidedBy: undefined}]), "approved", null), null);
+	assert.equal(await readInterestQueue(reply([adminItem], adminItem.id), "approved", null), null);
 });
 
 test("history opens the requested tab and defaults to received", () => {

@@ -22,6 +22,7 @@ function sourceLoader(overrides = {}) {
 		new Function("require", "module", "exports", outputText)((specifier) => {
 			if (Object.hasOwn(overrides, specifier)) return overrides[specifier];
 			if (specifier === "server-only") return {};
+			if (specifier === "@bacheca/announcements/features/pubblica-annuncio/server/media-validation") return load(require.resolve(specifier));
 			if (!specifier.startsWith("@/") && !specifier.startsWith(".")) return require(specifier);
 			const base = specifier.startsWith("@/") ? path.join(root, "apps/web/src", specifier.slice(2)) : path.resolve(path.dirname(file), specifier);
 			const target = [base, `${base}.ts`, `${base}.tsx`].find((candidate) => existsSync(candidate));
@@ -287,9 +288,10 @@ test("registration UI includes all legal links, a required consent and newslette
 	const source = readFileSync(path.join(root, "apps/web/src/features/registrati/Registrati.tsx"), "utf8");
 	assert.match(source, /useState\(false\).*legalAccepted|legalAccepted[^]*useState\(false\)/);
 	assert.match(source, /newsletterSubscribed[^]*useState\(false\)/);
-	assert.match(source, /id="registration-legal-consent"[^]*required[^]*aria-required="true"/);
+	const fields = readFileSync(path.join(root, "apps/web/src/features/registrati/ProfileDataStep.tsx"), "utf8");
+	assert.match(fields, /id="registration-legal-consent"[^]*required[^]*aria-required="true"/);
 	for (const href of ["/termini-di-servizio", "/privacy-policy", "/cookie-policy"]) {
-		assert.ok(source.includes(`href="${href}"`));
+		assert.ok(fields.includes(`href="${href}"`));
 	}
 });
 

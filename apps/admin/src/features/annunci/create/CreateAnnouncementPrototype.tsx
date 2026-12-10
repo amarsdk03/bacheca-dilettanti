@@ -1,6 +1,6 @@
 "use client";
 
-import {type ReactNode, useCallback, useEffect, useRef, useState} from "react";
+import {type ReactNode, useEffect, useRef, useState} from "react";
 import {ToggleGroup} from "@base-ui/react/toggle-group";
 import {Toggle} from "@base-ui/react/toggle";
 import {Check, Search, UserRound} from "lucide-react";
@@ -19,7 +19,6 @@ import type {WhatsAppExtraction} from "./whatsapp-parser";
 import {
 	type MockProfileType,
 	type MockTeamType,
-	type MockValues,
 	PROFILE_OPTIONS,
 	profileLabel,
 	TEAM_OPTIONS,
@@ -27,16 +26,16 @@ import {
 } from "./prototype-model";
 
 import {Tabs} from "@base-ui/react/tabs";
-import {CREATE_TABS, type CreateTab, type CreationInput, type CreationResult, type FieldIssue} from "./contracts";
-import {type LocalDraft, useAnnouncementDraft, useDraftField, useOptionalAnnouncementDraft} from "./store";
+import {CREATE_TABS, type CreateTab, type CreationInput, type FieldIssue} from "./contracts";
+import {useAnnouncementDraft, useDraftField, useOptionalAnnouncementDraft} from "./store";
 import {TEAM_SUBTYPES, validateCreation} from "./domain";
-import {getCreationCapabilities, getCreationReceipt, searchAnnouncementAuthors, submitAnnouncement} from "./actions";
+import {getCreationCapabilities, searchAnnouncementAuthors} from "./actions";
 import {applyWhatsAppExtraction, hasWhatsAppEdits, reextractSource, whatsappSourceIsCurrent} from "./whatsapp-draft";
-import {DisabledFieldsetContext} from "@bacheca/announcements/publication/components/ui/disabled-fieldset";
-import ProfileDetailsForm from "@bacheca/announcements/publication/features/profilo/ProfileDetailsForm";
+import {DisabledFieldsetContext} from "@bacheca/announcements/forms/disabled-fieldset";
+import ProfileDetailsForm from "@bacheca/announcements/forms/profile-details";
 import AnnouncementDetailsForm
-	from "@bacheca/announcements/publication/features/pubblica-annuncio/components/AnnouncementDetailsForm";
-import {type CanonicalDraft, migrateCanonicalDraft} from "./canonical-draft";
+	from "@bacheca/announcements/forms/announcement-details";
+import type {CanonicalDraft} from "./canonical-draft";
 import {getMinorContactNotice} from "@bacheca/announcements/features/pubblica-annuncio/minor-contact-notice";
 import {WhatsAppReview} from "./WhatsAppReview";
 import {CreationPreview} from "./CreationPreview";
@@ -56,8 +55,9 @@ import {
 	AlertDialogTitle
 } from "@/components/ui/alert-dialog";
 
-const EMPTY_DRAFT: LocalDraft = {values: {}, image: null};
-const EMPTY_VALUES: MockValues = {};
+import {creationIssueTab, EMPTY_DRAFT, resolveCreationDraft, selectCreationDraft} from "./wizard-draft";
+import {useCreationSubmission} from "./useCreationSubmission";
+
 function FormSection({id, number, title, description, children}: {
   id: string; number: string; title: string; description?: string; children: ReactNode;
 }) {
@@ -104,15 +104,10 @@ export function CreateAnnouncementPrototype() {
   const whatsappApplied = useAnnouncementDraft(state => state.whatsappApplied);
   const [authors, setAuthors] = useDraftField("authors");
   const [serverIssues, setServerIssues] = useDraftField("issues");
-  const [submissionIds, setSubmissionIds] = useDraftField("submissionIds");
-  const [receipts, setReceipts] = useDraftField("receipts");
-  const [results, setResults] = useDraftField("results");
-  const [attempted, setAttempted] = useDraftField("attempted");
   const hydrated = useAnnouncementDraft(state => state.hydrated);
   const storageError = useAnnouncementDraft(state => state.storageError);
   const store = useOptionalAnnouncementDraft()!;
-  const submittingRef = useRef(false);
-  const [busy, setBusy] = useState(false), [searchState, setSearchState] = useState("");
+  const [searchState, setSearchState] = useState("");
   const [resetOpen, setResetOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -124,37 +119,17 @@ export function CreateAnnouncementPrototype() {
     return () => setExitDirty(false);
   }, [dirty, setExitDirty]);
 
-  const userScope = mode === "whatsapp" ? "whatsapp" : "manual";
-  const whatsappTarget = whatsappAnalysis?.target;
-  const authorMode = mode === "whatsapp" ? whatsappAuthorMode : mode;
-  const userId = userIds[userScope] ?? "";
+  const {
+    userScope, whatsappTarget, authorMode, userId, authorEmail, anonymousType, user, availableProfiles, profileKey,
+    profile, type, ownerKey, teamType, draftKey, draft, profileValues,
+  } = selectCreationDraft({
+    mode, whatsappAnalysis, whatsappAuthorMode, userIds, authorEmails, manualAnonymousType,
+    authors, profilesByUser, teamTypes, drafts, profileDrafts,
+  });
   const setUserId = (id: string) => setUserIds(previous => ({...previous, [userScope]: id}));
-  const authorEmail = authorEmails[userScope] ?? "";
   const setAuthorEmail = (email: string) => setAuthorEmails(previous => ({...previous, [userScope]: email}));
-  const anonymousType = mode === "whatsapp" ? whatsappTarget?.profileType ?? "" : manualAnonymousType;
-  const user = authors.find(item => item.id === userId);
-  const availableProfiles = user?.profiles.filter(item => mode !== "whatsapp" || item.type === whatsappTarget?.profileType) ?? [];
-  const profileKey = `${userScope}:${userId}`;
-  const profile = availableProfiles.find(item => item.id === profilesByUser[profileKey]);
-  const selectedType = mode === "whatsapp" ? whatsappTarget?.profileType : authorMode === "registered" ? profile?.type : anonymousType || undefined;
-  const ownerKey = `${mode === "whatsapp" ? "whatsapp:" : ""}${authorMode === "registered" ? profile?.id ?? (mode === "whatsapp" ? `pending:${selectedType}` : "") : anonymousType ? `anonymous:${anonymousType}` : ""}`;
-  const teamType = mode === "whatsapp" ? whatsappTarget?.teamType ?? TEAM_OPTIONS[0] : teamTypes[ownerKey] ?? TEAM_OPTIONS[0];
-  const draftKey = `${ownerKey}:${selectedType === "squadra" ? teamType : "default"}`;
-  const result = results[draftKey] ?? null;
-  const setResult = useCallback((result: CreationResult | null) => setResults(previous => ({...previous,[draftKey]:result})), [draftKey,setResults]);
-  const draft = drafts[draftKey] ?? EMPTY_DRAFT;
-  const type = selectedType;
   const values = draft.values;
-  const profileDraftKey = `${mode === "whatsapp" ? "whatsapp:" : ""}${anonymousType}`;
-  const profileValues = profileDrafts[profileDraftKey] ?? EMPTY_VALUES;
-
-  const canonical = (() => {
-    const c = draft.canonical ?? (type ? migrateCanonicalDraft({profileType:type,teamType,profile:profileValues,announcement:values}) : null);
-    if (!c || !type) return c;
-    const prepared=prepareCreationInput({version:2,canonical:c,authorMode,profileType:type,teamType,profile:{},announcement:values,profileId:profile?.id??null,submissionId:"",authorized:true,referenceEmail:"",provenance:draft.provenance}).canonical!;
-    if(!profile||authorMode !== "registered")return prepared;
-    return {...prepared,profiles:{...prepared.profiles,[type]:{...prepared.profiles[type],...profile.draft}},profileLocations:{...prepared.profileLocations,[type]:profile.locations}} as CanonicalDraft;
-  })();
+  const canonical = resolveCreationDraft(draft, type, teamType, profileValues, authorMode, profile);
   function updateCanonical(next: CanonicalDraft | ((previous:CanonicalDraft)=>CanonicalDraft)) {
     setDirty(true); setServerIssues([]);
     setDrafts(previous=>{
@@ -234,10 +209,13 @@ export function CreateAnnouncementPrototype() {
             </>}
   </FieldGroup>;
 
-  const receipt = receipts[draftKey];
-  const submissionId = submissionIds[draftKey] ?? "";
+  const submissionId = useAnnouncementDraft(state => state.submissionIds[draftKey] ?? "");
+  const currentSource = useAnnouncementDraft(state => mode !== "whatsapp" || whatsappSourceIsCurrent(state, state.drafts[draftKey]?.provenance));
   const input: CreationInput | null = type && canonical ? {version: 2, canonical, reviewDecisions:draft.reviewDecisions, submissionId, authorMode, profileId: profile?.id ?? null, profileType: type, teamType,
     profile: authorMode === "unregistered" ? profileValues : {}, announcement: values, publicationDate: textValue(values, "publicationDate"), referenceEmail: authorMode === "unregistered" ? authorEmail : "", authorized: true, approveImmediately, provenance: draft.provenance} : null;
+  const {attempted, busy, locked, receipt, result, save, verifyReceipt} = useCreationSubmission({
+    activeTab, hydrated, ownerKey, draftKey, draft, input, profile, submissionId, currentSource, showIssues,
+  });
   const errors = input && (attempted || Boolean(draft.provenance)) ? validateCreation(input, profile).filter(issue => attempted || issue.path !== "authorized") : [];
   const issues = [...errors, ...serverIssues.filter(issue => !errors.some(e => e.path === issue.path))];
   const tabWarnings=(tab:CreateTab)=>issues.filter(issue=>issue.tab===tab&&issue.severity==="warning").map(issue=><Alert key={issue.path} variant="warning" role="note"><AlertDescription>{issue.message}</AlertDescription></Alert>);
@@ -256,9 +234,6 @@ export function CreateAnnouncementPrototype() {
     image={draft.image} onImageChange={image=>{setDirty(true);setDrafts(previous=>({...previous,[draftKey]:{...(previous[draftKey]??EMPTY_DRAFT),canonical,image,imageMeta:image?{name:image.name,size:image.size,type:image.type}:undefined}}));}}
     errors={Object.fromEntries(issues.filter(i=>i.severity === "error"&&i.path.startsWith("announcement.")).map(i=>[i.path.slice(13),i.message]))}
     allowedRegions={profile?.allowedRegions} /> : <p>Seleziona prima autore e profilo.</p>;
-  useEffect(() => {
-    if (hydrated && ownerKey && !submissionIds[draftKey]) setSubmissionIds(previous=>({...previous,[draftKey]:crypto.randomUUID()}));
-  },[hydrated,ownerKey,draftKey,submissionIds,setSubmissionIds]);
   const authorSearchQuery=userId&&!user?userId:search.trim();
   useEffect(()=>{
     if(!hydrated||authorMode!=="registered"||authorSearchQuery.length<2)return;
@@ -271,37 +246,16 @@ export function CreateAnnouncementPrototype() {
     return()=>{active=false;clearTimeout(timer);};
   },[hydrated,authorMode,authorSearchQuery,setAuthors]);
   useEffect(()=>{
-    if(!hydrated||!submissionId)return;let active=true;
-    void getCreationReceipt(submissionId).then(response=>{if(!active)return;if(response.status==="ok"){setReceipts(previous=>({...previous,[draftKey]:response.receipt}));setResult(response);}else if(response.status==="absent")setReceipts(previous=>{const next={...previous};delete next[draftKey];return next;});}).catch(()=>{});
-    return()=>{active=false;};
-  },[hydrated,submissionId,draftKey,setReceipts,setResult]);
-  useEffect(()=>{
     if(mode==="whatsapp"&&whatsappApplied&&whatsappAnalysis&&!whatsappAnalysis.blocked&&authorMode==="registered"&&profile&&!draft.provenance)applyWhatsAppExtraction(store,whatsappAnalysis,true);
   },[mode,whatsappApplied,whatsappAnalysis,authorMode,profile,draft.provenance,store]);
-  const currentSource=useAnnouncementDraft(state=>mode!=="whatsapp"||whatsappSourceIsCurrent(state,state.drafts[draftKey]?.provenance));
   function changeTab(tab:CreateTab){setActiveTab(tab);}
   function showIssues(next:FieldIssue[]){
-    setServerIssues(next);const first=next.find(issue=>issue.severity==="error");
-    if(first){setActiveTab(first.path.startsWith("author.review.")?"review":first.tab);setTimeout(()=>formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),0);}
-  }
-  async function save(){
-    if(activeTab!=="review"||submittingRef.current||busy||receipt||result&&["unknown","conflict","consumed"].includes(result.status))return;
-    setAttempted(true);setServerIssues([]);setResult(null);
-    if(!input){showIssues([{path:"author.profileId",severity:"error",code:"REQUIRED",message:"Seleziona autore e profilo.",tab:"author"}]);return;}
-    const next=validateCreation(input,profile);
-    if(!currentSource)next.unshift({path:"author._form",severity:"error",code:"WHATSAPP_STALE",message:"Analizza il messaggio aggiornato prima dell’invio.",tab:"author"});
-    if(next.some(issue=>issue.severity === "error")){showIssues(next);return;}
-    submittingRef.current=true;setBusy(true);
-    try{
-      const request={...input};
-      if(draft.image){const bytes=await draft.image.arrayBuffer(),digest=await crypto.subtle.digest("SHA-256",bytes);request.image={hash:Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join(""),mime:draft.image.type,size:draft.image.size};}
-      else if(draft.imageMeta){showIssues([{path:"announcement.image",severity:"error",code:"RESELECT_IMAGE",message:"Seleziona nuovamente l’immagine oppure rimuovila.",tab:"contacts"}]);return;}
-      store.getState().setField("lastRequest",request);
-      const data=new FormData();data.set("input",JSON.stringify(request));if(draft.image)data.set("image",draft.image);
-      const response=await submitAnnouncement(data);setResult(response);
-      if(response.status==="ok"){setReceipts(previous=>({...previous,[draftKey]:response.receipt}));setDirty(false);setActiveTab("review");}
-      else if(response.status==="invalid")showIssues(response.issues);
-    }catch{setResult({status:"unknown"});}finally{submittingRef.current=false;setBusy(false);}
+    setServerIssues(next);
+    const tab = creationIssueTab(next);
+    if (tab) {
+      setActiveTab(tab);
+      setTimeout(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
+    }
   }
   const currentIndex=CREATE_TABS.findIndex(tab=>tab.value===activeTab);
   if(!hydrated)return <p role="status">Ripristino della bozza…</p>;
@@ -310,7 +264,7 @@ export function CreateAnnouncementPrototype() {
     <form ref={formRef} noValidate onSubmit={event=>event.preventDefault()} className="admin-create-form">
       <Tabs.Root value={activeTab} onValueChange={value=>changeTab(value as CreateTab)}>
         <Tabs.List className="admin-create-tabs" aria-label="Creazione annuncio">{CREATE_TABS.map((tab,index)=><Tabs.Tab type="button" key={tab.value} value={tab.value}><span aria-hidden="true">{index+1}</span> {tab.label}{issues.some(issue=>issue.tab===tab.value&&issue.severity==="error")&&<span className="admin-create-tab-error" aria-label="Errori">!</span>}</Tabs.Tab>)}</Tabs.List>
-        <DisabledFieldsetContext.Provider value={busy||Boolean(receipt)||Boolean(result&&["unknown","conflict","consumed"].includes(result.status))}><fieldset disabled={busy||Boolean(receipt)||Boolean(result&&["unknown","conflict","consumed"].includes(result.status))} className="admin-create-editable">
+        <DisabledFieldsetContext.Provider value={busy||locked}><fieldset disabled={busy||locked} className="admin-create-editable">
           {issues.filter(issue=>issue.tab===activeTab&&issue.path.endsWith("._form")).map((issue,index)=><Alert key={index} variant="danger" role="alert"><AlertDescription>{issue.message}</AlertDescription></Alert>)}
           <Tabs.Panel value="author"><FormSection id="create-author" number="01" title="Autore dell’annuncio"><FieldGroup>
             <ToggleGroup className="admin-create-author-mode" aria-label="Autore dell’annuncio" value={[mode]} onValueChange={next=>{const selected=next[0];if(selected==="registered"||selected==="unregistered"||selected==="whatsapp"){setMode(selected);setDirty(true);setServerIssues([]);}}}>
@@ -342,20 +296,20 @@ export function CreateAnnouncementPrototype() {
             {editorialContacts}
             {input?.provenance&&<WhatsAppReview input={input} onChange={(next,reviewDecisions)=>{setDirty(true);setDrafts(previous=>({...previous,[draftKey]:{...(previous[draftKey]??EMPTY_DRAFT),canonical:next,reviewDecisions}}));}} onEdit={changeTab}/>}
             {draft.provenance&&<details><summary>Fonte WhatsApp · privata</summary><p className="whitespace-pre-wrap">{draft.provenance.rawText}</p><p>{draft.provenance.messageUrl}</p>{reextractSource(draft.provenance).unmapped.map((item,index)=><p key={index}><strong>{item.label}:</strong> {item.value}</p>)}</details>}
-            <Field orientation="horizontal"><Checkbox id="create-approve-immediately" checked={approveImmediately} disabled={busy||Boolean(receipt)||(!approveImmediately&&approvalAvailable!==true)||Boolean(result&&["unknown","conflict","consumed"].includes(result.status))} onCheckedChange={checked=>{setApproveImmediately(checked===true);setDirty(true);}}/><FieldLabel htmlFor="create-approve-immediately">Approva direttamente l’annuncio</FieldLabel></Field>
+            <Field orientation="horizontal"><Checkbox id="create-approve-immediately" checked={approveImmediately} disabled={busy||locked||(!approveImmediately&&approvalAvailable!==true)} onCheckedChange={checked=>{setApproveImmediately(checked===true);setDirty(true);}}/><FieldLabel htmlFor="create-approve-immediately">Approva direttamente l’annuncio</FieldLabel></Field>
             {approvalAvailable===false&&<p className="admin-create-note">Approvazione diretta non disponibile. Verifica la migrazione del database.</p>}
             <p className="admin-create-note">{approveImmediately?"L’annuncio sarà pubblicato direttamente.":"L’annuncio sarà inviato in revisione."} Per più regioni verrà creata una pubblicazione per regione.</p>
             {issues.some(issue=>issue.severity==="error")&&<ul>{issues.filter(issue=>issue.severity==="error").map((issue,index)=><li key={index}><button type="button" className="admin-create-error" onClick={()=>showIssues([issue])}>{issue.message}</button></li>)}</ul>}
           </div></FormSection></Tabs.Panel>
         </fieldset></DisabledFieldsetContext.Provider>
         <div className="admin-create-step-actions"><Button type="button" variant="outline" disabled={!currentIndex||busy} onClick={()=>changeTab(CREATE_TABS[currentIndex-1].value)}>Indietro</Button>
-          {currentIndex<CREATE_TABS.length-1?<Button key="continue" type="button" onClick={()=>changeTab(CREATE_TABS[currentIndex+1].value)}>Continua</Button>:<Button key="publish" type="button" onClick={()=>{void save();}} disabled={busy||Boolean(receipt)||Boolean(result&&["unknown","conflict","consumed"].includes(result.status))}>{busy?"Invio in corso…":receipt?"Annuncio creato":"Crea annuncio"}</Button>}
+          {currentIndex<CREATE_TABS.length-1?<Button key="continue" type="button" onClick={()=>changeTab(CREATE_TABS[currentIndex+1].value)}>Continua</Button>:<Button key="publish" type="button" onClick={()=>{void save();}} disabled={busy||locked}>{busy?"Invio in corso…":receipt?"Annuncio creato":"Crea annuncio"}</Button>}
         </div>
       </Tabs.Root>
     </form>
     {receipt&&<Alert variant="success" role="status"><AlertDescription><strong>Annuncio creato.</strong> La compilazione è conservata.<ul>{receipt.announcements.map(item=><li key={item.id}>{item.region??"Senza regione"} · {item.status}</li>)}</ul></AlertDescription></Alert>}
     {result&&result.status!=="ok"&&result.status!=="invalid"&&<Alert variant="danger" role="alert"><AlertDescription>{result.status==="unknown"?"Esito da verificare. Premi Verifica invio prima di riprovare.":result.status==="conflict"?"Questo invio corrisponde a una compilazione diversa. Avvia un nuovo annuncio.":result.status==="consumed"?"Questo invio è già stato utilizzato. Avvia un nuovo annuncio.":result.status==="denied"?"Accesso non autorizzato. Accedi di nuovo come Admin.":"Servizio non disponibile. La bozza è conservata."}</AlertDescription></Alert>}
-    <div className="admin-create-step-actions"><Button type="button" variant="outline" disabled={busy||!submissionId} onClick={()=>{setBusy(true);void getCreationReceipt(submissionId).then(response=>{if(response.status==="ok"){setReceipts(previous=>({...previous,[draftKey]:response.receipt}));setResult(response);}else if(response.status==="absent")setResult(null);else setResult(response);}).finally(()=>setBusy(false));}}>Verifica invio</Button><Button type="button" variant="outline" disabled={busy} onClick={()=>setResetOpen(true)}>{receipt||result&&["conflict","consumed"].includes(result.status)?"Nuovo annuncio":"Svuota bozza"}</Button><GuardedLink href="/annunci" prefetch={false}>Torna agli annunci</GuardedLink></div>
+    <div className="admin-create-step-actions"><Button type="button" variant="outline" disabled={busy||!submissionId} onClick={()=>{void verifyReceipt();}}>Verifica invio</Button><Button type="button" variant="outline" disabled={busy} onClick={()=>setResetOpen(true)}>{receipt||result&&["conflict","consumed"].includes(result.status)?"Nuovo annuncio":"Svuota bozza"}</Button><GuardedLink href="/annunci" prefetch={false}>Torna agli annunci</GuardedLink></div>
     <AlertDialog open={resetOpen} onOpenChange={setResetOpen}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Iniziare una nuova compilazione?</AlertDialogTitle><AlertDialogDescription>I campi conservati verranno svuotati. Gli annunci già creati rimangono salvati.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Annulla</AlertDialogCancel><AlertDialogAction onClick={()=>{store.getState().clear(true);setResetOpen(false);}}>Nuova compilazione</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </div></FieldIssuesProvider>;
 }

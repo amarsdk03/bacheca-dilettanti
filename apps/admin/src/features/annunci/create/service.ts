@@ -1,4 +1,5 @@
 import "server-only";
+import {validUpload} from "@bacheca/announcements/features/pubblica-annuncio/server/media-validation";
 import {createHash} from "node:crypto";
 import type {Json} from "@bacheca/database";
 import {isCanonicalDraft} from "./canonical-shape";
@@ -113,6 +114,7 @@ export function createAnnouncementCreation(deps: CreationDependencies) {
         }
         if (input.image && !previous.data) {
           if (!bytes) return {status: "invalid", issues: [{path: "announcement.image", severity: "error", code: "RESELECT_IMAGE", tab: "contacts", message: "Seleziona di nuovo l’immagine oppure rimuovila."}]};
+          if (!await validUpload(bytes, input.image.mime)) return {status: "invalid", issues: [{path: "announcement.image", severity: "error", code: "INVALID_IMAGE", tab: "contacts", message: "Scegli un?immagine valida fino a 40 megapixel."}]};
           await deps.upload(path!, bytes, input.image.mime);
         }
         const payload = {...(confirmImport ? {source_region:input.provenance!.context!.channelRegion} : {}), ...(input.publicationDate ? {publication_date: input.publicationDate} : {}), ...(input.approveImmediately ? {approve_immediately: true} : {}), author_mode: input.authorMode, profile_id: input.profileId?.split(":")[0] ?? null,

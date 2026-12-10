@@ -12,18 +12,8 @@ import {
 
 import type {TablesInsert} from "@bacheca/database";
 
-export const PROFILE_TYPES = [
-	"giocatore",
-	"squadra",
-	"staff-sportivo",
-	"arbitro",
-	"torneo-evento",
-	"campi-impianti-sportivi",
-	"servizi-consulenze",
-	"creators",
-] as const;
-
-export type ProfileType = typeof PROFILE_TYPES[number];
+import type {ProfileType} from "@bacheca/domain/profiles";
+export {PROFILE_TYPES, isProfileType, type ProfileType} from "@bacheca/domain/profiles";
 
 export const COMING_SOON_PROFILE_TYPES = [] as const satisfies readonly ProfileType[];
 
@@ -169,10 +159,6 @@ export const PROFILE_OPTIONS: readonly ProfileOption[] = [
 		colore: "#E53935",
 	},
 ];
-
-export function isProfileType(value: string): value is ProfileType {
-	return (PROFILE_TYPES as readonly string[]).includes(value);
-}
 
 export function createProfileDrafts(): ProfileDrafts {
 	return {

@@ -4,9 +4,10 @@ import path from "node:path";
 const monorepoRoot = path.resolve(__dirname, "../..");
 
 const nextConfig: NextConfig = {
+  env: {ADMIN_VERSION_CATALOG_BUILT_AT: new Date().toISOString()},
   outputFileTracingRoot: monorepoRoot,
   turbopack: { root: monorepoRoot },
-  transpilePackages: ["@bacheca/database", "@bacheca/announcements"],
+  transpilePackages: ["@bacheca/database", "@bacheca/announcements", "@bacheca/domain", "@bacheca/backend", "@bacheca/ui"],
   experimental: {serverActions: {bodySizeLimit: "8mb"}},
   async headers() {
     return [{

@@ -37,7 +37,6 @@ export function getAuthErrorMessage(error: AuthError | null) {
 		return "Si è verificato un errore inatteso. Riprova.";
 	}
 
-	console.error("Supabase Auth Error:", {name: error.name, status: error.status, code: error.code});
 	if (isAuthServiceUnavailable(error)) return AUTH_SERVICE_UNAVAILABLE_MESSAGE;
 	return AUTH_ERROR_MESSAGES[error.code ?? ""] ?? "Non è stato possibile completare l'operazione. Riprova.";
 }

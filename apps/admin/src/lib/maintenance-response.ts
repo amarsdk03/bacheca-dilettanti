@@ -38,9 +38,9 @@ const page = `<!doctype html>
 </head>
 <body>
   <main>
-    <img src="/logo.png" alt="Bacheca Dilettanti" width="48" height="48">
+    <img src="/apple-touch-icon.png" alt="Bacheca Dilettanti" width="48" height="48">
     <h1>${heading}</h1>
-    <p>Il Dashboard è temporaneamente non disponibile. Riprova tra poco.</p>
+    <p>Dashboard temporaneamente non disponibile, riprova più tardi.</p>
   </main>
 </body>
 </html>`;

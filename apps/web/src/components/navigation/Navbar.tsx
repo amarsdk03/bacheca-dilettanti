@@ -25,6 +25,7 @@ export default async function Navbar({minimal = false, backToHome = false, workI
 	const viewer = await getCurrentViewer();
 
 	return (
+		<>
 		<header className="font-home-body sticky top-0 z-40 border-b border-white/10 bg-[#050505] text-white">
 			{
 				workInProgress && (<HomepageWorkInProgressNotice onNavbar={true} />)
@@ -102,5 +103,7 @@ export default async function Navbar({minimal = false, backToHome = false, workI
 				</div>
 			</div>
 		</header>
+		<div data-after-navigation tabIndex={-1} className="scroll-mt-40" />
+		</>
 	);
 }

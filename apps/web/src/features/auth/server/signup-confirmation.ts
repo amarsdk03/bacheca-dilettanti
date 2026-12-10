@@ -1,9 +1,10 @@
 "use server";
 
+import {logFailure} from "@/server/diagnostics";
 import "server-only";
 
 import {AUTH_EMAIL_FLOW} from "@/features/auth/email-flow";
-import {getAuthErrorMessage} from "@/features/auth/errors";
+import {consumeOtpQuota} from "./otp";
 import type {AuthActionState} from "@/features/auth/types";
 import {getAuthConfirmUrl} from "@/features/auth/utils";
 import {getRegistrationEmailIdentity, setAuthEmailFlow,} from "@/features/registrati/server/email-identity";
@@ -23,9 +24,15 @@ function normalizeEmail(value: unknown) {
 	return email.length <= 254 && EMAIL_PATTERN.test(email) ? email : null;
 }
 
-export async function sendSignupConfirmationEmail(
+async function sendSignupConfirmationEmail(
 	email: string,
 ): Promise<SendSignupConfirmationResult> {
+	try {
+		const quota = await consumeOtpQuota(email, "registration_send");
+		if (quota.status === "rate_limited") return quota;
+	} catch {
+		return {status: "error", message: "Il servizio è temporaneamente indisponibile. Riprova tra poco."};
+	}
 	try {
 		const identity = await getRegistrationEmailIdentity(email);
 		if (identity.status !== "signup_pending") {
@@ -41,20 +48,12 @@ export async function sendSignupConfirmationEmail(
 			options: {emailRedirectTo: getAuthConfirmUrl()},
 		});
 
-		if (error?.code === "over_email_send_rate_limit" || error?.code === "over_request_rate_limit") {
-			return {status: "rate_limited", message: getAuthErrorMessage(error)};
-		}
-		if (error) {
-			console.error("[signup-confirmation] Resend failed", {code: error.code});
-			return {status: "error", message: getAuthErrorMessage(error)};
-		}
+		if (error) logFailure("signup-confirmation", "RESEND_FAILED");
 
 		return {status: "sent", message: GENERIC_SENT_MESSAGE};
-	} catch (error) {
-		console.error("[signup-confirmation] Resend unavailable", {
-			cause: error instanceof Error ? error.name : "unknown",
-		});
-		return {status: "error", message: "Non è stato possibile inviare l’email. Riprova tra poco."};
+	} catch {
+		logFailure("signup-confirmation", "RESEND_UNAVAILABLE");
+		return {status: "sent", message: GENERIC_SENT_MESSAGE};
 	}
 }
 

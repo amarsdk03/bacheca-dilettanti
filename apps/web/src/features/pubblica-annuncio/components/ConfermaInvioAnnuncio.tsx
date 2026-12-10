@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {CheckCircle2Icon, Clock3Icon, ShieldCheckIcon} from "lucide-react";
@@ -23,10 +23,8 @@ import {
 import {Input} from "@/components/ui/input";
 import {InputOTP, InputOTPGroup, InputOTPSlot} from "@/components/ui/input-otp";
 import {toast} from "@/components/ui/toast";
-import {ExternalNavigationProvider} from "@/components/navigation/ExternalNavigation";
 import type {ProfileDrafts, ProfileLocationDraft} from "@/features/profilo/profile-model";
-import {buildPublishPreview} from "@/features/pubblica-annuncio/announcement-preview";
-import AnnouncementPreviewCard from "@/features/pubblica-annuncio/components/AnnouncementPreviewCard";
+import {PublishConfirmationPreview} from "./PublishConfirmationPreview";
 import {RequiredMark} from "@/features/pubblica-annuncio/components/InputFields/FieldRequirementIndicator";
 import type {PublishAnnouncementPayload} from "@/features/pubblica-annuncio/publish-model";
 import {
@@ -92,6 +90,7 @@ export default function ConfermaInvioAnnuncio({
 	const [otpNow, setOtpNow] = useState(() => Date.now());
 	const [registeredEmail, setRegisteredEmail] = useState(false);
 	const [isSubmitting, setIsSubmitting] = useState(false);
+	const submitting = useRef(false);
 	const [rateLimitRetryAt, setRateLimitRetryAt] = useState<string | null>(null);
 	const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -135,10 +134,6 @@ export default function ConfermaInvioAnnuncio({
 		: null;
 	const displayedEmailError = emailError ?? validationEmailError;
 	const displayedOtpError = otpError ?? validationOtpError;
-	const preview = buildPublishPreview(payload, profileDrafts, imagePreviewUrl, image?.name ?? null, profileLocations);
-	const announcementCount = payload.announcement.type === "annuncio_squadra_cerca_sponsor"
-		? 1
-		: Math.max(1, new Set(payload.announcement.locations.map(item => item.regione)).size);
 
 	useEffect(() => {
 		if (!otpRetry) return;
@@ -217,11 +212,7 @@ export default function ConfermaInvioAnnuncio({
 				setRequestedEmail(normalizedEmail);
 				setVerifiedEmail(null);
 				setOtpStatus("sent");
-				setOtpServiceError(
-					result.limit === "daily" && result.retryAt
-						? `${result.message} Potrai riprovare dal ${formattedDate(result.retryAt)}.`
-						: result.message,
-				);
+				setOtpServiceError(result.message);
 				return;
 			}
 			setOtpStatus(hadCurrentChallenge ? "sent" : "idle");
@@ -273,13 +264,14 @@ export default function ConfermaInvioAnnuncio({
 	};
 
 	const submit = async () => {
-		if (isSubmitting) return;
+		if (submitting.current) return;
 		setValidationVisible(true);
 		setSubmitError(null);
 		setRateLimitRetryAt(null);
 		if (!dataConfirmed || !termsAccepted || !privacyAccepted) return;
 		if (!authenticated && (!emailVerified || registeredEmail)) return;
 
+		submitting.current = true;
 		setIsSubmitting(true);
 		let navigating = false;
 		try {
@@ -320,7 +312,10 @@ export default function ConfermaInvioAnnuncio({
 		} catch {
 			setSubmitError("Il servizio di pubblicazione non è momentaneamente disponibile. Riprova.");
 		} finally {
-			if (!navigating) setIsSubmitting(false);
+			if (!navigating) {
+				submitting.current = false;
+				setIsSubmitting(false);
+			}
 		}
 	};
 
@@ -328,10 +323,8 @@ export default function ConfermaInvioAnnuncio({
 		<FieldGroup spacing="sections">
 			<FieldSet>
 				<FieldLegend variant="label" className="field-legend-title mb-4">Conferma e pubblica:</FieldLegend>
-				{announcementCount > 1 && <p className="text-sm">Questo invio creerà <strong>{announcementCount} annunci separati</strong>, uno per regione.</p>}
-				<ExternalNavigationProvider>
-					<AnnouncementPreviewCard preview={preview} />
-				</ExternalNavigationProvider>
+				<PublishConfirmationPreview payload={payload} profileDrafts={profileDrafts} profileLocations={profileLocations}
+					imagePreviewUrl={imagePreviewUrl} imageName={image?.name ?? null} />
 
 				{!authenticated && (
 					<FieldSet className="mt-4">
@@ -353,7 +346,7 @@ export default function ConfermaInvioAnnuncio({
 										disabled={otpBusy}
 										required
 										aria-required="true"
-										aria-invalid={Boolean(displayedEmailError || registeredEmail)}
+										aria-invalid={Boolean(displayedEmailError || registeredEmail)} aria-describedby={displayedEmailError || registeredEmail ? "publish-email-error" : undefined}
 									/>
 									<Button
 										type="button"
@@ -367,12 +360,12 @@ export default function ConfermaInvioAnnuncio({
 									</Button>
 								</div>
 								{registeredEmail ? (
-									<FieldError>
+									<FieldError id="publish-email-error">
 										Email già registrata,{" "}
 										<Link href="/accedi?next=%2Fpubblica-annuncio" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">accedi al profilo per pubblicare annunci</Link>
 									</FieldError>
 								) : displayedEmailError ? (
-									<FieldError>{displayedEmailError}</FieldError>
+									<FieldError id="publish-email-error">{displayedEmailError}</FieldError>
 								) : null}
 								{otpFeedback && !emailVerified && <FieldDescription role="status">{otpFeedback}</FieldDescription>}
 							</Field>
@@ -395,7 +388,7 @@ export default function ConfermaInvioAnnuncio({
 										disabled={otpBusy}
 										required
 										aria-required="true"
-										aria-invalid={Boolean(displayedOtpError)}
+										aria-invalid={Boolean(displayedOtpError)} aria-describedby={displayedOtpError ? "publish-otp-error" : undefined}
 										>
 											<InputOTPGroup>
 												{Array.from({length: 6}, (_, index) => (
@@ -408,7 +401,7 @@ export default function ConfermaInvioAnnuncio({
 											{otpStatus === "verifying" ? "Verifica..." : "Verifica codice"}
 										</Button>
 									</div>
-									{displayedOtpError && <FieldError>{displayedOtpError}</FieldError>}
+									{displayedOtpError && <FieldError id="publish-otp-error">{displayedOtpError}</FieldError>}
 								</Field>
 							)}
 
@@ -477,7 +470,7 @@ export default function ConfermaInvioAnnuncio({
 									href="/termini-di-servizio"
 									target="_blank"
 									rel="noopener noreferrer"
-									className="font-medium text-brand-indigo underline underline-offset-2 transition-all duration-200 hover:text-violet-800 hover:underline-offset-4"
+									className="font-medium text-brand-link underline underline-offset-2 transition-all duration-200 hover:text-violet-800 hover:underline-offset-4"
 								>
 									Termini di servizio.
 								</Link>{" "}
@@ -494,7 +487,7 @@ export default function ConfermaInvioAnnuncio({
 									href="/privacy-policy"
 									target="_blank"
 									rel="noopener noreferrer"
-									className="font-medium text-brand-indigo underline underline-offset-2 transition-all duration-200 hover:text-violet-800 hover:underline-offset-4"
+									className="font-medium text-brand-link underline underline-offset-2 transition-all duration-200 hover:text-violet-800 hover:underline-offset-4"
 								>
 									l’informativa sulla Privacy
 								</Link>{" "}

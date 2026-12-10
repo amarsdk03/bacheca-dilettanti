@@ -1,3 +1,4 @@
+import {readInterestQueue} from "@bacheca/backend/interest-reads";
 import {Alert, AlertDescription} from "@/components/ui/alert";
 import {Badge} from "@/components/ui/badge";
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from "@/components/ui/card";
@@ -6,7 +7,7 @@ import {SectionHeading} from "@/features/dashboard/components/SectionHeading";
 import {requireAdminPageContext} from "@/features/dashboard/server/guard";
 import {findDashboardSection} from "@/features/dashboard/sections";
 import {GuardedLink} from "@/features/navigation/UnsavedChanges";
-import {INTEREST_MODERATION_LABELS, isInterestId, isModerationStatus, parseInterestQueue} from "@/features/interests/contracts";
+import {INTEREST_MODERATION_LABELS, isInterestId, isModerationStatus} from "@/features/interests/contracts";
 import {ModerationActions} from "@/features/interests/ModerationActions";
 import {createReadClient} from "@/lib/supabase/server";
 
@@ -22,8 +23,7 @@ export default async function InterestModerationPage({searchParams}: {
   const cursor = isInterestId(params.prima) ? params.prima : null;
   const href = PATH + "?stato=" + status;
   const client = await createReadClient();
-  const {data, error} = await client.rpc("admin_list_interests_v1", {p_status: status, p_before: cursor});
-  const queue = error ? null : parseInterestQueue(data);
+  const queue = await readInterestQueue(client, status, cursor);
 
   return <section className="admin-page">
     <SectionHeading section={findDashboardSection("manifestazioni-interesse")!} />

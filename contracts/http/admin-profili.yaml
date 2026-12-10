@@ -1,0 +1,160 @@
+adminSquadre:
+  get:
+    operationId: adminSquadre
+    summary: Squadre
+    description: Sessione Admin verificata prima della ricerca pubblica. Fino a 10 risultati.
+    x-consumer: TeamProfileComboboxField della pubblicazione condivisa
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: ./schemas.yaml#/PublicTeam
+                  maxItems: 10
+            example:
+              items: []
+      '403':
+        description: Accesso negato
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: ./schemas.yaml#/PublicTeam
+                  maxItems: 0
+            example:
+              items: []
+      '503':
+        description: Lookup indisponibile
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: ./schemas.yaml#/PublicTeam
+                  maxItems: 0
+            example:
+              items: []
+    parameters:
+    - in: query
+      name: q
+      required: false
+      description: Nome normalizzato, senza wildcard e controlli, troncato a 100 unità UTF-16. Sotto due unità restituisce
+        una lista vuota.
+      schema:
+        type: string
+adminTornei:
+  get:
+    operationId: adminTornei
+    summary: Tornei
+    description: Sessione Admin verificata prima della ricerca pubblica. Fino a 10 risultati.
+    x-consumer: TeamProfileComboboxField della pubblicazione condivisa
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: ./schemas.yaml#/PublicTeam
+                  maxItems: 10
+            example:
+              items: []
+      '403':
+        description: Accesso negato
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: ./schemas.yaml#/PublicTeam
+                  maxItems: 0
+            example:
+              items: []
+      '503':
+        description: Lookup indisponibile
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: ./schemas.yaml#/PublicTeam
+                  maxItems: 0
+            example:
+              items: []
+    parameters:
+    - in: query
+      name: q
+      required: false
+      description: Nome normalizzato, senza wildcard e controlli, troncato a 100 unità UTF-16. Sotto due unità restituisce
+        una lista vuota.
+      schema:
+        type: string

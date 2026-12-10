@@ -2,7 +2,7 @@ import "server-only";
 
 import type {ArticleMetadata} from "@/lib/articles";
 import type {AnnouncementDetail} from "@/features/annunci/announcement-model";
-import type {ProfileDetail} from "@/features/dettagli-profilo/profile-detail-model";
+import type {GenericProfileDetail, PlayerProfileData, ProfileDetail} from "@/features/dettagli-profilo/profile-detail-model";
 import {PROFILE_OPTIONS, type ProfileType} from "@/features/profilo/profile-model";
 import {publicProfileLocationLabel} from "@/features/profilo/public-profile-locations";
 import {getSiteUrl, metadataDescription, SITE_NAME} from "@/server/metadata";
@@ -20,7 +20,11 @@ function publicUrl(value: string) {
 	}
 }
 
-export function profileMetadataDescription(profile: ProfileDetail) {
+type ProfileMetadataSource =
+	| {type: "giocatore"; locations: ProfileDetail["locations"]; player: Pick<PlayerProfileData, "presentation">}
+	| Pick<GenericProfileDetail, "type" | "locations" | "primaryFields" | "fields">;
+
+export function profileMetadataDescription(profile: ProfileMetadataSource) {
 	const presentation = profile.type === "giocatore"
 		? profile.player.presentation
 		: [...profile.primaryFields, ...profile.fields]
@@ -66,7 +70,7 @@ export function profileStructuredData(profile: ProfileDetail, path: string, incl
 	};
 }
 
-export function announcementMetadataDescription(announcement: AnnouncementDetail) {
+export function announcementMetadataDescription(announcement: Pick<AnnouncementDetail, "description" | "typeLabel" | "location">) {
 	return metadataDescription(
 		announcement.description,
 		`${announcement.typeLabel}${announcement.location ? ` a ${announcement.location}` : ""} su ${SITE_NAME}.`,
@@ -74,8 +78,14 @@ export function announcementMetadataDescription(announcement: AnnouncementDetail
 }
 
 export function announcementStructuredData(announcement: AnnouncementDetail, path: string) {
-	const author = announcement.author.kind === "registered"
-		? {"@type": "Person", name: announcement.author.title}
+	const author = announcement.author.kind === "registered" && !announcement.author.anonymousName
+		? {
+			"@type": profileSchemaType(announcement.author.profileType),
+			name: announcement.author.title,
+			url: getSiteUrl("/dettagli-profilo?" + new URLSearchParams({
+				id: announcement.author.profileId, type: announcement.author.profileType,
+			})),
+		}
 		: {"@type": "Organization", name: SITE_NAME};
 	return {
 		"@context": "https://schema.org",

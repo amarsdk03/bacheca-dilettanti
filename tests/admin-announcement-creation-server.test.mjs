@@ -1,3 +1,4 @@
+import {images} from "./helpers/media-fixtures.mjs";
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {adminServerLoader} from "./helpers/admin-server-loader.mjs";
@@ -41,12 +42,12 @@ test("creation sends normalized details, private provenance and an idempotency i
   assert.deepEqual(payload.detail.categorie_ricercate,["Qualsiasi"]);
 });
 test("image bytes are checked, deterministic uploads are reused, and uncertain RPC results are recoverable",async()=>{
-  const bytes=Uint8Array.from([137,80,78,71,13,10,26,10,0,0]);const image=inspectImage(bytes);
+  const bytes=images["image/jpeg"];const image=inspectImage(bytes);
   assert.throws(()=>inspectImage(Uint8Array.from([60,115,118,103,62])));
   const paths=[];let exists=false;
-  const service=createAnnouncementCreation({session:async()=>({actorId,rpc:async(name)=>({data:name.includes("get_")?(exists?receipt:null):receipt,error:null})}),upload:async(path)=>paths.push(path)});
+  const service=createAnnouncementCreation({session:async()=>({actorId,rpc:async(name)=>({data:name.includes("get_")?(exists?receipt:null):receipt,error:null})}),upload:async(path,uploaded)=>{assert.deepEqual(uploaded,bytes); paths.push(path); }});
   const input={...creationInput(),image};
-  assert.equal((await service.submit(input,bytes)).status,"ok");assert.equal(paths[0],`${actorId}/${input.submissionId}/${image.hash}.png`);
+  assert.equal((await service.submit(input,bytes)).status,"ok");assert.equal(paths[0],`${actorId}/${input.submissionId}/${image.hash}.jpg`);
   exists=true;assert.equal((await service.submit(input)).status,"ok");assert.equal(paths.length,1);
   const uncertain=createAnnouncementCreation({session:async()=>({actorId,rpc:async name=>({data:null,error:name.includes("get_")?null:{code:"NETWORK"}})}),upload:async()=>{}});
   assert.equal((await uncertain.submit(creationInput())).status,"unknown");

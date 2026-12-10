@@ -1,6 +1,7 @@
 "use server";
 
 import {revalidatePath} from "next/cache";
+import {decideInterest as recordInterestDecision} from "@bacheca/backend/interest-writes";
 import {verifyAdminContext} from "@/features/auth/server/context";
 import {createClient} from "@/lib/supabase/server";
 import {INTEREST_REASON_LIMIT, isInterestId} from "./contracts";
@@ -12,10 +13,9 @@ export async function decideInterest(id: unknown, status: unknown, reason: unkno
     const client = await createClient();
     const context = await verifyAdminContext(async () => client);
     if (context.status !== "admin") return context.status === "unavailable" ? "unavailable" : "denied";
-    const {data, error} = await client.rpc("admin_decide_interest_v1", {p_id: id, p_status: status, p_reason: reason.trim() || null});
-    if (error) return error.code === "42501" ? "denied" : error.code === "22023" ? "invalid" : "unavailable";
-    if (data === "ok") revalidatePath("/manifestazioni-interesse");
-    return data === "ok" || data === "conflict" || data === "not_found" ? data : "unavailable";
+    const result = await recordInterestDecision(args => client.rpc("admin_decide_interest_v1", args), id, status, reason);
+    if (result === "ok") revalidatePath("/manifestazioni-interesse");
+    return result;
   } catch {
     return "unavailable";
   }

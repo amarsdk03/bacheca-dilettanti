@@ -1,0 +1,196 @@
+webProfileImage:
+  get:
+    operationId: webProfileImage
+    summary: Foto profilo
+    description: Visibilità pubblica o accesso del proprietario. WebP.
+    x-consumer: profileImageUrl e avatar Web
+    security:
+    - {}
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Contenuto immagine
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          X-Content-Type-Options:
+            required: true
+            schema:
+              const: nosniff
+        content:
+          image/webp:
+            schema:
+              type: string
+              format: binary
+              example: Byte sintetici
+            example: Byte sintetici
+      '404':
+        description: Immagine assente o non accessibile, risposta vuota
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          X-Content-Type-Options:
+            required: true
+            schema:
+              const: nosniff
+    parameters:
+    - in: query
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+        example: f0000000-0000-4000-8000-000000000001
+    - in: query
+      name: type
+      required: true
+      schema:
+        type: string
+        enum:
+        - main
+        - giocatore
+        - squadra
+        - staff-sportivo
+        - arbitro
+        - torneo-evento
+        - campi-impianti-sportivi
+        - servizi-consulenze
+        - creators
+    - in: query
+      name: v
+      required: false
+      description: Revisione del link. Il gestore risolve il percorso corrente.
+      schema:
+        type: string
+webSponsorImage:
+  get:
+    operationId: webSponsorImage
+    summary: Sponsor squadra
+    description: Stream di un'immagine nello snapshot autorizzato per profilo e visitatore.
+    x-consumer: teamSponsorImageUrl
+    security:
+    - {}
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Contenuto immagine
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          X-Content-Type-Options:
+            required: true
+            schema:
+              const: nosniff
+        content:
+          image/png:
+            schema:
+              type: string
+              format: binary
+              example: Byte sintetici
+            example: Byte sintetici
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+              example: Byte sintetici
+            example: Byte sintetici
+          image/webp:
+            schema:
+              type: string
+              format: binary
+              example: Byte sintetici
+            example: Byte sintetici
+      '404':
+        description: Immagine assente o non accessibile, risposta vuota
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          X-Content-Type-Options:
+            required: true
+            schema:
+              const: nosniff
+    parameters:
+    - in: query
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+        example: f0000000-0000-4000-8000-000000000001
+    - in: query
+      name: image
+      required: true
+      schema:
+        type: string
+        format: uuid
+        example: f0000000-0000-4000-8000-000000000001
+webAnnouncementImage:
+  get:
+    operationId: webAnnouncementImage
+    summary: Immagine annuncio
+    description: owner=1 usa il client di sessione con RLS. L'altro ramo filtra eliminazione, oscuramento Admin e categorie
+      consentite.
+    x-consumer: Metadata annuncio e conferma pubblicazione
+    security:
+    - {}
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Contenuto immagine
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          X-Content-Type-Options:
+            required: true
+            schema:
+              const: nosniff
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+              example: Byte sintetici
+            example: Byte sintetici
+          image/png:
+            schema:
+              type: string
+              format: binary
+              example: Byte sintetici
+            example: Byte sintetici
+          image/webp:
+            schema:
+              type: string
+              format: binary
+              example: Byte sintetici
+            example: Byte sintetici
+      '404':
+        description: Immagine assente o non accessibile, risposta vuota
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+    parameters:
+    - in: query
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+        example: f0000000-0000-4000-8000-000000000001
+    - in: query
+      name: owner
+      required: false
+      description: 1 per il ramo del proprietario
+      schema:
+        type: string

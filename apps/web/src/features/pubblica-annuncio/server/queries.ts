@@ -1,3 +1,4 @@
+import {logFailure} from "@/server/diagnostics";
 import {professionalAllowedRegions} from "@/features/profilo/professional-regions";
 import "server-only";
 import {loadContactDefaults} from "./contact-defaults";
@@ -37,9 +38,9 @@ function hydrateDraft<Shape extends object>(defaults: Shape, row: object | null)
 	return hydrated as Shape;
 }
 
-function queryFailed(error: {code?: string} | null, source: string) {
+function queryFailed(error: {code?: string} | null) {
 	if (!error) return;
-	console.error("[publish-announcement] Profile query failed", {source, code: error.code});
+	logFailure("publish-announcement", "PROFILE_QUERY_FAILED");
 	throw new Error("PUBLISH_PROFILE_UNAVAILABLE");
 }
 
@@ -51,10 +52,10 @@ export async function getPublishProfileContext(utenteId: string): Promise<Publis
 		.eq("uuid_utente", utenteId)
 		.eq("nascosto", false)
 		.maybeSingle();
-	queryFailed(baseProfileError, "profilo");
+	queryFailed(baseProfileError);
 	if (!baseProfile) return null;
 	const {data: restrictedAccess, error: restrictedAccessError} = await createAdminClient().from("restricted_profile_access").select("profile_type, allowed_regions").eq("profile_id", baseProfile.uuid);
-	queryFailed(restrictedAccessError, "restricted_profile_access");
+	queryFailed(restrictedAccessError);
 
 	const [player, playerMedia, team, staff, referee, tournament, facility, professional, creator, locationResult, socialLinksResult] = await Promise.all([
 		supabase.from("profilo_giocatore").select("*").eq("uuid_profilo", baseProfile.uuid).eq("nascosto", false).maybeSingle(),
@@ -70,17 +71,17 @@ export async function getPublishProfileContext(utenteId: string): Promise<Publis
 		supabase.from("link_social_profilo").select("id_sottoprofilo, sottoprofilo, piattaforma, sublink").eq("uuid_profilo", baseProfile.uuid).in("piattaforma", ["website", "instagram", "facebook", "youtube", "linkedin"]),
 	]);
 
-	queryFailed(player.error, "profilo_giocatore");
-	queryFailed(playerMedia.error, "media_profilo");
-	queryFailed(team.error, "profilo_squadra");
-	queryFailed(staff.error, "profilo_staff_sportivo");
-	queryFailed(referee.error, "profilo_arbitro");
-	queryFailed(tournament.error, "profilo_torneo_evento");
-	queryFailed(facility.error, "profilo_campi_impianti");
-	queryFailed(professional.error, "profilo_servizi_consulenze");
-	queryFailed(creator.error, "profilo_creator");
-	queryFailed(locationResult.error, "localita_profilo");
-	queryFailed(socialLinksResult.error, "link_social_profilo");
+	queryFailed(player.error);
+	queryFailed(playerMedia.error);
+	queryFailed(team.error);
+	queryFailed(staff.error);
+	queryFailed(referee.error);
+	queryFailed(tournament.error);
+	queryFailed(facility.error);
+	queryFailed(professional.error);
+	queryFailed(creator.error);
+	queryFailed(locationResult.error);
+	queryFailed(socialLinksResult.error);
 
 	const drafts = createProfileDrafts();
 	drafts.giocatore = hydrateDraft(drafts.giocatore, player.data);

@@ -50,7 +50,7 @@ export default async function Page({
 	return (
 		<>
 			<Navbar minimal backToHome />
-			<main className="min-h-screen bg-muted/30 py-12 sm:py-16">
+			<div className="min-h-screen bg-muted/30 py-12 sm:py-16">
 				<div className="mx-auto grid max-w-3xl gap-6 px-4 sm:px-6">
 					<div className="text-center">
 						<div className="mx-auto flex size-14 items-center justify-center rounded-full bg-brand-indigo/10 text-brand-indigo"><CrownIcon className="size-7" /></div>
@@ -90,7 +90,7 @@ export default async function Page({
 						<Link href="/il-tuo-profilo?sezione=annunci" className={cn(buttonVariants({variant: "outline"}))}>Torna ai tuoi annunci</Link>
 					</div>
 				</div>
-			</main>
+			</div>
 			<Footer whiteBackground />
 		</>
 	);

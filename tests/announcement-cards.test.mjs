@@ -29,6 +29,7 @@ function sourceLoader(stubs = {}) {
 		const localRequire = (specifier) => {
 			if (Object.hasOwn(stubs, specifier)) return stubs[specifier];
 			if (specifier === "@/features/interessi/server/card-actions") return {};
+			if (specifier.startsWith("@bacheca/ui/")) return load(require.resolve(specifier));
 			if (!specifier.startsWith("@/") && !specifier.startsWith(".") && !specifier.startsWith("@bacheca/announcements/")) return require(specifier);
 			const base = specifier.startsWith("@bacheca/announcements/") ? path.join(root, "packages/announcements/src", specifier.slice("@bacheca/announcements/".length)) : specifier.startsWith("@/")
 				? path.join(root, "apps/web/src", specifier.slice(2))

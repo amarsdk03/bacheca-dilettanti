@@ -1,0 +1,252 @@
+webCreateCheckout:
+  post:
+    operationId: webCreateCheckout
+    summary: Avvio checkout
+    description: Accesso alla bozza prioritaria. Il redirect può rimandare alla pagina di pagamento, alla conferma o a Checkout
+      Stripe.
+    x-consumer: PriorityCheckoutRedirect, form nativo
+    security:
+    - SessionCookie: []
+    responses:
+      '303':
+        description: Redirect senza corpo
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: no-store
+          Location:
+            required: true
+            schema:
+              type: string
+              example: https://example.test/pubblica-annuncio/pagamento?result=error&reason=invalid
+    requestBody:
+      required: true
+      content:
+        application/x-www-form-urlencoded:
+          schema:
+            type: object
+            required:
+            - announcementId
+            properties:
+              announcementId:
+                type: string
+                format: uuid
+                example: f0000000-0000-4000-8000-000000000001
+              retry:
+                const: '1'
+          example:
+            announcementId: f0000000-0000-4000-8000-000000000001
+        multipart/form-data:
+          schema:
+            type: object
+            required:
+            - announcementId
+            properties:
+              announcementId:
+                type: string
+                format: uuid
+                example: f0000000-0000-4000-8000-000000000001
+              retry:
+                const: '1'
+          example:
+            announcementId: f0000000-0000-4000-8000-000000000001
+webCompleteCheckout:
+  post:
+    operationId: webCompleteCheckout
+    summary: Verifica checkout
+    description: Verifica proprietario, corrispondenza della sessione Stripe e disponibilità dell'annuncio. payment_failed
+      è assente per la ricevuta già saldata.
+    x-consumer: PriorityCheckoutRedirect
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: no-store
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - completed
+              - announcement_id
+              properties:
+                completed:
+                  type: boolean
+                announcement_id:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+                payment_failed:
+                  type: boolean
+            example:
+              completed: false
+              announcement_id: f0000000-0000-4000-8000-000000000001
+      '400':
+        description: Corpo invalido
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: no-store
+        content:
+          application/json:
+            schema:
+              $ref: ./schemas.yaml#/Error
+            example:
+              error: Fixture
+      '404':
+        description: Bozza non accessibile
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: no-store
+        content:
+          application/json:
+            schema:
+              $ref: ./schemas.yaml#/Error
+            example:
+              error: Fixture
+      '409':
+        description: Sessione differente
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: no-store
+        content:
+          application/json:
+            schema:
+              $ref: ./schemas.yaml#/Error
+            example:
+              error: Fixture
+      '500':
+        description: Errore di verifica
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: no-store
+        content:
+          application/json:
+            schema:
+              $ref: ./schemas.yaml#/Error
+            example:
+              error: Fixture
+      '503':
+        description: Configurazione o persistenza indisponibile
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: no-store
+        content:
+          application/json:
+            schema:
+              $ref: ./schemas.yaml#/Error
+            example:
+              error: Fixture
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - announcementId
+            - sessionId
+            properties:
+              announcementId:
+                type: string
+                format: uuid
+                example: f0000000-0000-4000-8000-000000000001
+              sessionId:
+                type: string
+                pattern: ^cs_(?:test_|live_)?[A-Za-z0-9_]+$
+                example: cs_test_Fixture
+          example:
+            announcementId: f0000000-0000-4000-8000-000000000001
+            sessionId: cs_test_Fixture
+webStripeWebhook:
+  post:
+    operationId: webStripeWebhook
+    summary: Webhook Stripe
+    description: Verifica Stripe-Signature sul testo originale con il segreto del webhook prima di elaborare checkout e rimborsi.
+      L'esempio mostra la struttura del corpo firmato.
+    x-consumer: Stripe
+    security:
+    - StripeSignature: []
+    responses:
+      '200':
+        description: Risposta JSON
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - received
+              properties:
+                received:
+                  const: true
+            example:
+              received: true
+      '400':
+        description: Firma o evento non valido
+        content:
+          application/json:
+            schema:
+              $ref: ./schemas.yaml#/Error
+            example:
+              error: Fixture
+      '500':
+        description: Elaborazione fallita
+        content:
+          application/json:
+            schema:
+              $ref: ./schemas.yaml#/Error
+            example:
+              error: Fixture
+      '503':
+        description: Firma assente o configurazione indisponibile
+        content:
+          application/json:
+            schema:
+              $ref: ./schemas.yaml#/Error
+            example:
+              error: Fixture
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - id
+            - type
+            - data
+            properties:
+              id:
+                type: string
+                example: evt_fixture
+              type:
+                type: string
+                example: checkout.session.completed
+              data:
+                type: object
+                required:
+                - object
+                properties:
+                  object:
+                    type: object
+                    additionalProperties: true
+          example:
+            id: evt_fixture
+            type: checkout.session.completed
+            data:
+              object: {}

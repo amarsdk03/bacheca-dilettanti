@@ -1,5 +1,6 @@
 import { generateKeyPairSync, randomUUID, sign, verify } from "node:crypto";
 import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
 import { createHomeFixture } from "./home-fixture.mjs";
 import { createAnnunciFixture, OPERATIONS } from "./annunci-fixture.mjs";
 import { createAuditFixture } from "./audit-fixture.mjs";
@@ -24,10 +25,27 @@ export async function createSessionFixture({ home = false, annunci = false, regi
   const annunciFixture = annunci ? createAnnunciFixture() : null;
   const auditFixture = registro ? createAuditFixture() : null;
   const communityFixture = distribution ? await createDistributionFixture() : people ? await createPeopleFixture() : community ? await createCommunityFixture() : null;
-  if (communityFixture) {await communityFixture.reset(); if (community) {await communityFixture.report(301, {profile: true}); await communityFixture.invitation();}}
-  if (distribution) for (const [n,region] of [[740,"Lombardia"],[741,"Lombardia"],[742,"Lazio"]]) {
-    await communityFixture.insert(n,{status:"pubblicato",title:`Annuncio distribuzione ${n}`});
-    await communityFixture.db.query("insert into public.localita_annuncio(uuid_annuncio,regione,citta) values($1,$2,'Localit\u00e0 sintetica')",[listId(n),region]);
+  if (communityFixture) {
+    try {
+      if (people || distribution) {
+        const domains = new URL("../../supabase/migrations/20261116194901_admin_users_excluded_domains.sql", import.meta.url);
+        await communityFixture.db.exec(readFileSync(domains, "utf8"));
+      }
+      await communityFixture.reset();
+      if (community) {
+        await communityFixture.report(301, {profile: true});
+        await communityFixture.invitation();
+      }
+      if (distribution) {
+        for (const [n, region] of [[740, "Lombardia"], [741, "Lombardia"], [742, "Lazio"]]) {
+          await communityFixture.insert(n, {status: "pubblicato", title: `Annuncio distribuzione ${n}`});
+          await communityFixture.db.query("insert into public.localita_annuncio(uuid_annuncio,regione,citta) values($1,$2,'Localit\u00e0 sintetica')", [listId(n), region]);
+        }
+      }
+    } catch (error) {
+      await communityFixture.db.close();
+      throw error;
+    }
   }
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   const kid = randomUUID(), secretKey = "sb_secret_browser_session_" + randomUUID().replaceAll("-", "");

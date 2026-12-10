@@ -3,10 +3,12 @@ import {isSuspendedProfile} from "@/features/category-availability";
 import {countDirectoryRegions} from "@/components/navigation/directory-region-counts";
 import {currentCategoryLabel} from "@/features/profilo/current-team";
 import "server-only";
+import {loadDirectoryActivity} from "@/features/interazioni/server/activity";
 import {stateForProfile} from "@bacheca/announcements/features/profilo/profile-state";
 import {publicProfileName} from "@/features/profilo/profile-public-name";
 
 import {availabilityLabel} from "@/features/profilo/public-profile-display";
+import {getItalyDateParts} from "@/features/profilo/birth-date";
 import {isPlayerNationalityCode, nationalityLabel} from "@/features/profilo/player-nationalities";
 
 import type {QueryData, SupabaseClient} from "@supabase/supabase-js";
@@ -27,7 +29,7 @@ import {
 	PROFILE_OPTIONS,
 	type ProfileType,
 } from "@/features/profilo/profile-model";
-import {resolvedProfileImageUrl} from "@/features/profilo/profile-image";
+import {resolvedProfileImageUrl, scopedProfileImageUrl} from "@/features/profilo/profile-image";
 import {loadProfileImageUrlMap} from "@/features/profilo/server/profile-images";
 import {createAdminClient} from "@/lib/supabase/admin";
 import type {Database, Json} from "@/server/supabase";
@@ -36,7 +38,7 @@ import {ordinaTipologieCalcio} from "@/features/pubblica-annuncio/types/pubblica
 import {normalizeFigures} from "@/features/pubblica-annuncio/types/category-catalog";
 import {publicPlayerAge} from "@/features/dettagli-profilo/server/player-profile-data";
 import {getProfileCompletion} from "@/features/profilo/profile-completion";
-import {sortRankedDirectoryProfiles} from "../profile-directory-ranking";
+import {directoryHash, sortRankedDirectoryProfiles} from "../profile-directory-ranking";
 import {randomUUID} from "node:crypto";
 
 const PROFILE_DIRECTORY_BATCH_SIZE = 500;
@@ -159,13 +161,16 @@ function selectionCount(values: string[], feminine: boolean) {
 	return `${values.length} ${feminine ? "selezionate" : "selezionati"}`;
 }
 
-function profileFact(
-	kind: DirectoryProfileFact["kind"],
-	label: string,
-	value: string | null,
-): DirectoryProfileFact {
-	return {kind, label, value: cleanText(value) ?? NOT_SPECIFIED};
-}
+const directoryFactLayout = {
+	giocatore: [["age", "Età"], ["gender", "Genere"], ["availability", "Disponibilità"], ["category", "Categoria attuale"]],
+	squadra: [["types", "Tipologie"], ["location", "Località"], ["category", "Categoria attuale Prima Squadra"]],
+	"staff-sportivo": [["figures", "Figure"], ["location", "Vive a"], ["availability", "Disponibilità"]],
+	"servizi-consulenze": [["specializations", "Tipo di azienda / professione"], ["location", "Località"], ["availability", "Disponibilità"]],
+	arbitro: [["location", "Località"], ["availability", "Disponibilità"]],
+	creators: [["location", "Località"], ["content", "Contenuti"]],
+	"torneo-evento": [["types", "Tipologie"], ["location", "Località"]],
+	"campi-impianti-sportivi": [["types", "Tipologia campi disponibili"], ["location", "Località"]],
+} as const satisfies Record<ProfileType, ReadonlyArray<readonly [DirectoryProfileFact["kind"], string]>>;
 
 function buildProfileFacts(
 	type: ProfileType,
@@ -175,61 +180,18 @@ function buildProfileFacts(
 	filterData: DirectoryProfileFilterData,
 	factData: ProfileContent["factData"],
 ): DirectoryProfileFact[] {
-	const location = formatFactLocation(locations);
-	const types = selectionCount(filterData.tipologie, true);
-	const figures = selectionCount(filterData.figure, true);
-
-	if (type === "giocatore") {
-		return [
-			profileFact("age", "Età", factData?.age == null ? null : `${factData.age} anni`),
-			profileFact("gender", "Genere", factData?.gender ?? null),
-			profileFact("availability", "Disponibilità", availability),
-			profileFact("category", "Categoria attuale", factData?.category ?? null),
-		];
-	}
-	if (type === "squadra") {
-		return [
-			profileFact("types", "Tipologie", types),
-			profileFact("location", "Località", location),
-			profileFact("category", "Categoria attuale Prima Squadra", highlight),
-		];
-	}
-	if (type === "staff-sportivo") {
-		return [
-			profileFact("figures", "Figure", figures),
-			profileFact("location", "Vive a", location),
-			profileFact("availability", "Disponibilità", availability),
-		];
-	}
-	if (type === "servizi-consulenze") {
-		return [
-			profileFact("specializations", "Tipo di azienda / professione", factData?.specializations ?? null),
-			profileFact("location", "Località", location),
-			profileFact("availability", "Disponibilità", availability),
-		];
-	}
-	if (type === "arbitro") {
-		return [
-			profileFact("location", "Località", location),
-			profileFact("availability", "Disponibilità", availability),
-		];
-	}
-	if (type === "creators") {
-		return [
-			profileFact("location", "Località", location),
-			profileFact("content", "Contenuti", highlight),
-		];
-	}
-	if (type === "torneo-evento") {
-		return [
-			profileFact("types", "Tipologie", types),
-			profileFact("location", "Località", location),
-		];
-	}
-	return [
-		profileFact("types", "Tipologia campi disponibili", types),
-		profileFact("location", "Località", location),
-	];
+	const values = {
+		location: formatFactLocation(locations),
+		types: selectionCount(filterData.tipologie, true),
+		figures: selectionCount(filterData.figure, true),
+		availability,
+		age: factData?.age == null ? null : `${factData.age} anni`,
+		gender: factData?.gender,
+		category: type === "giocatore" ? factData?.category : highlight,
+		content: highlight,
+		specializations: factData?.specializations,
+	};
+	return directoryFactLayout[type].map(([kind, label]) => ({kind, label, value: cleanText(values[kind]) ?? NOT_SPECIFIED}));
 }
 
 function createDirectoryProfile(
@@ -493,16 +455,6 @@ async function loadDirectoryHighlights(supabase: SupabaseClient<Database>, ids: 
 	return highlights;
 }
 
-async function loadDirectoryActivity(supabase: SupabaseClient<Database>, ids: readonly string[]) {
-	const activity = new Map<string, string>();
-	for (let offset = 0; offset < ids.length; offset += 200) {
-		const {data, error} = await supabase.rpc("get_profile_activity_v1", {p_ids: ids.slice(offset, offset + 200)});
-		if (error) throw new Error(`PROFILE_ACTIVITY_UNAVAILABLE:${error.code}`);
-		for (const row of data ?? []) activity.set(`${row.profile_id}:${row.profile_type}`, row.last_activity);
-	}
-	return activity;
-}
-
 /** Resolve all public subprofiles, retaining their exact identity. */
 export async function loadPublicSubprofiles(ids: readonly string[]): Promise<DirectoryProfile[]> {
 	const supabase = createAdminClient();
@@ -581,9 +533,105 @@ export async function loadPublicPrimaryProfiles(ids: readonly string[]): Promise
 	return profiles;
 }
 
+function object(value: unknown): value is Record<string, unknown> {
+	return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function nullableText(value: unknown): value is string | null {
+	return value === null || typeof value === "string";
+}
+
+function stringList(value: unknown): value is string[] {
+	return Array.isArray(value) && value.every(item => typeof item === "string");
+}
+
+function cardFromSql(row: unknown, types: readonly ProfileType[]): DirectoryProfile {
+	if (!object(row)) throw new Error("INVALID_DIRECTORY_CARD");
+	const type = types.find(type => type === row.type);
+	const filterData = row.filterData;
+	const values = row.factValues;
+	if (!type || typeof row.id !== "string" || typeof row.title !== "string" || typeof row.updatedAt !== "string"
+		|| typeof row.anonymousName !== "boolean" || typeof row.emailConfirmed !== "boolean" || typeof row.officialVerified !== "boolean"
+		|| !nullableText(row.presentation) || !nullableText(row.imageUrl) || !nullableText(row.availabilityLabel)
+		|| typeof row.location !== "string" || typeof row.sport !== "string" || typeof row.highlight !== "string"
+		|| typeof row.searchText !== "string" || !object(values) || !object(filterData)
+		|| !stringList(filterData.regions) || !stringList(filterData.tipologie) || !stringList(filterData.ruoli)
+		|| !stringList(filterData.figure) || !nullableText(filterData.disponibilita)
+		|| filterData.automunito !== null || filterData.costo !== null
+		|| (type === "giocatore" && !nullableText(row.nationalityCode))) {
+		throw new Error("INVALID_DIRECTORY_CARD");
+	}
+	const facts = directoryFactLayout[type].map(([kind, label]) => {
+		const value = values[kind];
+		if (typeof value !== "string") throw new Error("INVALID_DIRECTORY_FACT");
+		return {kind, label, value};
+	});
+	return publicContactProjection({
+		id: row.id,
+		type,
+		anonymousName: row.anonymousName,
+		title: row.title,
+		presentation: row.presentation,
+		...(type === "giocatore" ? {nationalityCode: cleanText(row.nationalityCode)} : {}),
+		imageUrl: row.imageUrl === "" ? "" : scopedProfileImageUrl(row.id, type, row.imageUrl),
+		emailConfirmed: row.emailConfirmed,
+		officialVerified: row.officialVerified,
+		updatedAt: row.updatedAt,
+		sport: row.sport,
+		location: row.location,
+		highlight: row.highlight,
+		availabilityLabel: row.availabilityLabel,
+		searchText: row.searchText,
+		filterData: {
+			regions: filterData.regions, tipologie: filterData.tipologie, ruoli: filterData.ruoli,
+			figure: filterData.figure, disponibilita: filterData.disponibilita, automunito: null, costo: null,
+		},
+		facts,
+	});
+}
+
+async function sqlDirectory(supabase: SupabaseClient<Database>, query: ProfileDirectoryQuery): Promise<ProfileDirectoryResult | null> {
+	// PostgreSQL text cannot carry NUL or a surrogate left unpaired by the URL length limit.
+	if (query.q.includes("\0") || /[\uD800-\uDFFF]/u.test(query.q)) return null;
+	const types = (query.types.length ? query.types : PROFILE_OPTIONS.map(option => option.value))
+		.filter(type => !isSuspendedProfile(type) && !isLimitedProfileType(type));
+	const {regione, ...specific} = query.filters;
+	const filters: Record<string, string | number> = {};
+	if (query.types.length === 1) {
+		for (const [key, value] of Object.entries(specific)) {
+			if (value === null || value === "") continue;
+			filters[key] = typeof value === "string" && key !== "disponibilita" ? normalizeDirectorySearchText(value) : value;
+		}
+	}
+	const {year, month, day} = getItalyDateParts();
+	const {data, error} = await supabase.rpc("profile_directory_v1", {
+		p_types: types, p_tokens: normalizeDirectorySearchText(query.q).split(/\s+/).filter(Boolean),
+		p_regions: regione.map(normalizeDirectorySearchText), p_filters: filters, p_page: query.page,
+		p_seed: directoryHash(query.sortSeed ?? randomUUID()),
+		p_today: `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+	});
+	if (error) throw new Error(`PROFILE_DIRECTORY_UNAVAILABLE:${error.code}`);
+	if (object(data) && data.useLegacy === true) return null;
+	if (!object(data) || typeof data.total !== "number" || !Number.isSafeInteger(data.total) || data.total < 0
+		|| !object(data.regionCounts) || !Array.isArray(data.rows)) throw new Error("INVALID_DIRECTORY_PAGE");
+	const totalPages = Math.max(1, Math.ceil(data.total / PROFILE_DIRECTORY_PAGE_SIZE));
+	const currentPage = Math.min(query.page, totalPages);
+	if (data.currentPage !== currentPage || data.rows.length !== Math.min(PROFILE_DIRECTORY_PAGE_SIZE,
+		data.total - (currentPage - 1) * PROFILE_DIRECTORY_PAGE_SIZE)) throw new Error("INVALID_DIRECTORY_PAGE");
+	const regionCounts = Object.fromEntries(Object.entries(data.regionCounts).map(([region, count]) => {
+		if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 1) throw new Error("INVALID_DIRECTORY_REGION");
+		return [region, count];
+	}));
+	return {profiles: data.rows.map(row => cardFromSql(row, types)), currentPage, totalPages, total: data.total, regionCounts, error: false};
+}
+
 export async function getProfileDirectory(query: ProfileDirectoryQuery): Promise<ProfileDirectoryResult> {
 	try {
 		const supabase = createAdminClient();
+		if (process.env.PROFILE_DIRECTORY_READER === "sql") {
+			const page = await sqlDirectory(supabase, query);
+			if (page) return page;
+		}
 		const rows: ProfileDirectoryQueryRow[] = [];
 
 		for (let offset = 0; ; offset += PROFILE_DIRECTORY_BATCH_SIZE) {

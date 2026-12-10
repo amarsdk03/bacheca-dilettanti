@@ -1,13 +1,14 @@
 import {type NextRequest, NextResponse} from "next/server";
+import type {operations} from "../../../../../../../contracts/http/generated/web";
 
 import {createAdminClient} from "@/lib/supabase/admin";
-import {loadPublicTeamProfiles, searchPublicTeamProfiles,} from "@/features/profilo/server/public-team-profiles";
+import {loadPublicTeamProfiles, searchPublicTeamProfiles,} from "@bacheca/backend/public-team-profiles";
 import {
 	normalizeTeamSearchQuery,
 	TEAM_PROFILE_RESOLVE_LIMIT,
 	TEAM_PROFILE_SEARCH_MIN_LENGTH,
 	UUID_PATTERN,
-} from "@/features/profilo/team-profile";
+} from "@bacheca/domain/profiles";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest) {
 		const items = ids.length > 0
 			? await loadPublicTeamProfiles(admin, ids)
 			: await searchPublicTeamProfiles(admin, query);
-		return NextResponse.json({items}, {headers: {"Cache-Control": "no-store"}});
+		return NextResponse.json({items} satisfies operations["webSquadre"]["responses"][200]["content"]["application/json"], {headers: {"Cache-Control": "no-store"}});
 	} catch (error) {
 		console.error("[team-profile-search] Public team lookup failed", {
 			cause: error instanceof Error ? error.name : "unknown",

@@ -12,3 +12,9 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - Never load credentials for remote services into local test processes.
 - The user accepted the final live checks and confirmed Web/Admin redeployment on 2026-10-28. Preserve that as user confirmation, distinct from tests actually performed by the agent.
 - Dashboard development is closed; trash activation, audit retention/Cron and a full restore rehearsal remain separately documented manual operations.
+
+# Bacheca Dilettanti 2.0
+
+- Follow the assigned block from its execution card through implementation, checks and closure. Record the outcome and update its status before reporting manual work and the next step. [Execution instructions](docs/v2.0/MASTER-PLAN.md#37-istruzioni-operative-per-gli-agenti)
+- Keep app internals private to each workspace. Read the architecture decision before extracting shared code or changing access boundaries. [Architecture decision](docs/v2.0/ADR-001-architettura.md)
+- Update the relevant feature notes when changing a contract, guard or invariant. Use the documentation map for local verification, formatting scope and release ownership. [Documentation map](docs/v2.0/README.md)

@@ -1,0 +1,11 @@
+{
+  "version": "1.0.0",
+  "pushDate": "2026-11-16",
+  "releaseDate": null,
+  "source": "README.md, tag v1.0.0",
+  "changes": [
+    {"id": "personalizzazione-pagine-profilo", "category": "Profili", "type": "miglioramento", "scope": "frontend", "text": "Le pagine dei profili hanno più opzioni di personalizzazione e un’interfaccia aggiornata."},
+    {"id": "dati-annunci-ampliati", "category": "Annunci", "type": "miglioramento", "scope": "entrambi", "text": "Gli annunci includono dati più dettagliati su gruppi squadra, categorie, contenuti e promozioni professionali."},
+    {"id": "centro-notifiche-filtri", "category": "Notifiche", "type": "aggiunta", "scope": "entrambi", "text": "Il centro notifiche offre filtri per tipologia, avvisi browser e aggiornamenti su interessi, follower e annunci seguiti."}
+  ]
+}

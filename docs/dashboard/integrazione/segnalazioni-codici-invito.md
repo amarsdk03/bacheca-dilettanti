@@ -40,3 +40,5 @@ Ogni modifica effettiva registra `report.update` o `invitation.consider` nella s
 - `npm run typecheck:admin`
 
 Il database dei test è PGlite con fixture sintetiche; il browser usa una copia isolata dell’Admin, credenziali sintetiche e un servizio HTTP su loopback. Nessuna credenziale o destinazione remota deve essere caricata nei processi di test.
+
+Nella candidate 2.0 il Web può applicare alle segnalazioni anonime anche una quota per sorgente, previa verifica del proxy in B29. Gli inviti vengono attribuiti durante il completamento della registrazione verificata. [Regole B11](../../v2.0/blocks/B11.md)

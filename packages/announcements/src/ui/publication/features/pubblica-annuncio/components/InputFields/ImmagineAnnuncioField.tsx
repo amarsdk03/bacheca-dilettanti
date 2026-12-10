@@ -46,7 +46,7 @@ export default function ImmagineAnnuncioField({
 			/>
 			{error && <FieldDescription className="font-medium text-destructive">{error}</FieldDescription>}
 			<FieldDescription>
-				PNG, JPEG o WebP, massimo 5 MB.
+				PNG, JPEG o WebP, fino a 5 MB e 40 megapixel.
 			</FieldDescription>
 			{value && (
 				<div className="flex items-center justify-between gap-3 rounded-lg border border-brand-indigo/30 bg-brand-indigo/10 px-3 py-2 text-sm text-brand-ink">

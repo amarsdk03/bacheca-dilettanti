@@ -36,7 +36,7 @@ import ProfileTypeSelector from "@/features/profili/ProfileTypeSelector";
 import ProfileFiltersResetButton from "@/features/profili/ProfileFiltersResetButton";
 import {PROFILE_OPTIONS, type ProfileType} from "@/features/profilo/profile-model";
 import {Separator} from "@/components/ui/separator";
-import Image from "next/image";
+import DirectorySponsorBanners from "@/components/navigation/DirectorySponsorBanners";
 
 interface ProfiliProps {
 	query: ProfileDirectoryQuery;
@@ -371,29 +371,7 @@ export default function Profili({query, result}: ProfiliProps) {
 
 				<Separator className="mt-4" />
 
-				<div className={"w-full flex items-center justify-between mt-8"}>
-					<Image
-						src={"/banner-pubblicita/placeholder.png"}
-						width={3840/10}
-						height={1080/10}
-						alt={"Pubblicita per sponsor qui!"}
-						loading={"eager"}
-					/>
-					<Image
-						src={"/banner-pubblicita/placeholder.png"}
-						width={3840/10}
-						height={1080/10}
-						alt={"Pubblicita per sponsor qui!"}
-						loading={"eager"}
-					/>
-					<Image
-						src={"/banner-pubblicita/placeholder.png"}
-						width={3840/10}
-						height={1080/10}
-						alt={"Pubblicita per sponsor qui!"}
-						loading={"eager"}
-					/>
-				</div>
+				<DirectorySponsorBanners />
 
 				<section aria-labelledby="profiles-results-title" className="mt-8 min-w-0">
 					<Suspense key={buildProfilesHref(query)} fallback={<DirectoryResultsSkeleton kind="profili" />}>

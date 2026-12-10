@@ -13,7 +13,7 @@ type CheckoutState = "redirecting" | "verifying" | "processing" | "cancelled" | 
 type CompletionState = "completed" | "failed" | "processing";
 
 const ERROR_MESSAGES: Record<string, string> = {
-	configuration: "Il pagamento non è ancora configurato. Consulta STRIPE_INTEGRATION_TODO.md.",
+	configuration: "Il pagamento è temporaneamente non disponibile. Riprova più tardi o contatta l’assistenza.",
 	database: "La ricevuta Stripe non può essere registrata finché non vengono applicate le migrazioni Supabase pendenti.",
 	invalid: "Il collegamento non contiene un annuncio valido.",
 	mismatch: "La sessione di pagamento non corrisponde a questa bozza.",

@@ -1,3 +1,5 @@
+import type {AnnouncementDetail} from "../annunci/contracts";
+import type {generateWhatsAppMessage} from "../annunci/whatsapp/templates";
 import {canonicalUuid, record} from "../annunci/validation";
 import {ADMIN_ANNOUNCEMENT_TYPES} from "../annunci/contracts";
 import {REGIONI_ITALIANE} from "@bacheca/announcements/const/defaultConstants";
@@ -13,6 +15,7 @@ export type QueueItem = {id: string; announcementId: string; title: string; type
 export type Page<T> = {items: T[]; hasMore: boolean};
 export type FailureStatus = "invalid" | "denied" | "not_found" | "not_allowed" | "conflict" | "unavailable" | "source_exists" | "confirmation_required";
 export type Result<T> = {status: "ok"; data: T} | {status: FailureStatus; correlationId?: string};
+export type DistributionDetail = {detail:AnnouncementDetail|null; sourceHash:string|null; record:Publication|null; sourceHere:boolean; generated:ReturnType<typeof generateWhatsAppMessage>|null; history:{version:number;createdAt:string;text:string;url:string|null;confirmed:boolean;manual:boolean}[]};
 export type DetailInput = {announcementId?: string; channelId?: string; recordId?: string};
 export type SaveInput = {requestId: string; announcementId: string; channelId: string; recordId?: string; text: string; url: string; manual: boolean; templateVersion: string; sourceHash: string; version: number; repost: boolean; revoke: boolean};
 export type ChannelInput = {requestId: string; id?: string; name: string; url: string; region: string | null; active: boolean; version: number};

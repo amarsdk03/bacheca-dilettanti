@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     await requireAdminSession();
     const client = await createClient();
     const {data, error} = await client.rpc("admin_profile_image_path_v1", {p_id: id, p_scope: scope});
-    return error ? missingProfileImage() : await serveProfileImage(client, data);
+    return error ? missingProfileImage() : await serveProfileImage(client, data, id, scope);
   } catch {
     return missingProfileImage();
   }

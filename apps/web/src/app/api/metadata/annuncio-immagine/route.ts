@@ -1,3 +1,4 @@
+import {validAnnouncementKey, validStoredImage} from "@bacheca/announcements/features/pubblica-annuncio/server/media-validation";
 import {createClient} from "@/lib/supabase/server";
 import {availableAnnouncementTypes} from "@/features/category-availability";
 import {isValidAnnouncementId} from "@/features/annunci/announcement-model";
@@ -29,12 +30,16 @@ export async function GET(request: Request) {
 	).find((item) => item && ALLOWED_IMAGE_TYPES.has(item.formato_media ?? ""));
 	if (!media?.link_media || !media.formato_media) return new Response(null, {status: 404, headers: CACHE_HEADERS});
 
+	if (!validAnnouncementKey(media.link_media, media.formato_media)) return new Response(null, {status: 404, headers: CACHE_HEADERS});
+	const binding = await admin.rpc("announcement_image_bound_v1", {p_id: id, p_path: media.link_media, p_mime: media.formato_media});
+	if (binding.error || binding.data !== true) return new Response(null, {status: 404, headers: CACHE_HEADERS});
+
 	const {data: file, error: downloadError} = await admin.storage
 		.from(ANNOUNCEMENT_IMAGES_BUCKET)
 		.download(media.link_media, {}, {cache: "no-store"});
-	if (downloadError || !file) return new Response(null, {status: 404, headers: CACHE_HEADERS});
+	if (downloadError || !file || !await validStoredImage(file, media.formato_media)) return new Response(null, {status: 404, headers: CACHE_HEADERS});
 
-	return new Response(await file.arrayBuffer(), {
+	return new Response(file, {
 		headers: {
 			...CACHE_HEADERS,
 			"Content-Type": media.formato_media,

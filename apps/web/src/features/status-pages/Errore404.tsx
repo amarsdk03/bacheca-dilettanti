@@ -11,7 +11,7 @@ export default function Errore404() {
 	return (
 		<div className="flex min-h-screen flex-col bg-neutral-50">
 			<Navbar />
-			<main className="relative flex flex-1 items-center justify-center overflow-hidden px-4 py-32">
+			<div className="relative flex flex-1 items-center justify-center overflow-hidden px-4 py-32">
 				<div aria-hidden="true" className="absolute -left-24 top-10 size-72 rounded-full bg-fuchsia-200/50 blur-3xl" />
 				<div aria-hidden="true" className="absolute -right-24 bottom-10 size-72 rounded-full bg-purple-200/50 blur-3xl" />
 				<section className="relative mx-auto max-w-2xl text-center">
@@ -23,7 +23,7 @@ export default function Errore404() {
 					<FrasiErrori />
 					<Link href="/" className={cn(buttonVariants({ size: "lg" }), "rounded-full px-5 mt-12")}><ArrowLeft /> Torna alla home</Link>
 				</section>
-			</main>
+			</div>
 			<Footer whiteBackground />
 		</div>
 	);

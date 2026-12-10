@@ -20,6 +20,7 @@ function sourceLoader(overrides = {}) {
 			if (Object.hasOwn(overrides, name)) return overrides[name];
 			if (name === "server-only") return {};
 			if (name === "@/features/interessi/server/card-actions") return {};
+			if (name.startsWith("@bacheca/ui/")) return load(require.resolve(name));
 			if (!name.startsWith("@/") && !name.startsWith(".")) return require(name);
 			const base = name.startsWith("@/") ? path.join(root, "apps/web/src", name.slice(2)) : path.resolve(path.dirname(file), name);
 			return load([base, `${base}.ts`, `${base}.tsx`].find(existsSync));

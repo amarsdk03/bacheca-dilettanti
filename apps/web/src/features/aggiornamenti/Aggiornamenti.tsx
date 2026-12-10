@@ -9,7 +9,7 @@ export default function Aggiornamenti() {
 	const articles = getAllArticles();
 
 	return (
-		<main className="bg-neutral-50 text-neutral-900">
+		<div className="bg-neutral-50 text-neutral-900">
 			<section className="relative overflow-hidden border-b border-neutral-200 bg-neutral-950">
 				<Image src="/sfondi/homepage-hero.jpg" alt="" fill priority className="object-cover opacity-20 blur-[2px]" />
 				<div className="relative mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:px-8 lg:py-28">
@@ -43,6 +43,6 @@ export default function Aggiornamenti() {
 					))}
 				</div>
 			</section>
-		</main>
+		</div>
 	);
 }

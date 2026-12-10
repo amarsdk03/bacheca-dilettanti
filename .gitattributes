@@ -1,0 +1,4 @@
+# SQL fixtures and reviewed hashes depend on the committed LF bytes.
+*.sql text eol=lf
+packages/database/src/database.generated.ts text eol=lf
+packages/database/catalog.generated.jsonl text eol=lf

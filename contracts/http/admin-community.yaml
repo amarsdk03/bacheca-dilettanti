@@ -1,0 +1,735 @@
+adminReports:
+  get:
+    operationId: adminReports
+    summary: Elenco segnalazioni
+    description: Sessione Admin richiesta.
+    x-consumer: CommunityControls
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - data
+              properties:
+                status:
+                  const: ok
+                data:
+                  type: object
+                  required:
+                  - items
+                  - hasMore
+                  properties:
+                    items:
+                      type: array
+                      items:
+                        $ref: ./schemas.yaml#/Report
+                      maxItems: 30
+                    hasMore:
+                      type: boolean
+            example:
+              status: ok
+              data:
+                items: []
+                hasMore: false
+      '400':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: invalid
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: invalid
+      '403':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: denied
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: denied
+      '503':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: unavailable
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: unavailable
+    parameters:
+    - in: query
+      name: search
+      required: false
+      schema:
+        type: string
+        maxLength: 200
+    - in: query
+      name: offset
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 1000000
+        default: 0
+    - in: query
+      name: status
+      required: false
+      schema:
+        type: string
+        enum:
+        - all
+        - active
+        - open
+        - working
+        - resolved
+        - archived
+    - in: query
+      name: target
+      required: false
+      schema:
+        type: string
+        enum:
+        - all
+        - annuncio
+        - profilo
+    - in: query
+      name: from
+      required: false
+      schema:
+        type: string
+    - in: query
+      name: to
+      required: false
+      schema:
+        type: string
+adminReport:
+  get:
+    operationId: adminReport
+    summary: Dettaglio segnalazione
+    description: Sessione Admin richiesta.
+    x-consumer: CommunityControls
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - data
+              properties:
+                status:
+                  const: ok
+                data:
+                  $ref: ./schemas.yaml#/Report
+            example:
+              status: ok
+              data:
+                id: f0000000-0000-4000-8000-000000000001
+                number: '1'
+                createdAt: '2026-12-01T10:00:00Z'
+                targetKind: annuncio
+                targetId: f0000000-0000-4000-8000-000000000001
+                title: Fixture
+                reporterEmail: null
+                reason: null
+                status: open
+                version: 0
+                note: Fixture
+                updatedAt: null
+                updatedBy: null
+                profileTypes: []
+      '400':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: invalid
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: invalid
+      '403':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: denied
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: denied
+      '503':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: unavailable
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: unavailable
+      '404':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: not_found
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: not_found
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+        example: f0000000-0000-4000-8000-000000000001
+    - in: query
+      name: search
+      required: false
+      schema:
+        type: string
+        maxLength: 200
+    - in: query
+      name: offset
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 1000000
+        default: 0
+    - in: query
+      name: status
+      required: false
+      schema:
+        type: string
+        enum:
+        - all
+        - active
+        - open
+        - working
+        - resolved
+        - archived
+    - in: query
+      name: target
+      required: false
+      schema:
+        type: string
+        enum:
+        - all
+        - annuncio
+        - profilo
+    - in: query
+      name: from
+      required: false
+      schema:
+        type: string
+    - in: query
+      name: to
+      required: false
+      schema:
+        type: string
+adminInvitationCodes:
+  get:
+    operationId: adminInvitationCodes
+    summary: Codici invito
+    description: Sessione Admin richiesta.
+    x-consumer: CommunityControls
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - data
+              properties:
+                status:
+                  const: ok
+                data:
+                  type: object
+                  required:
+                  - items
+                  - hasMore
+                  properties:
+                    items:
+                      type: array
+                      items:
+                        $ref: ./schemas.yaml#/InvitationCode
+                      maxItems: 30
+                    hasMore:
+                      type: boolean
+            example:
+              status: ok
+              data:
+                items: []
+                hasMore: false
+      '400':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: invalid
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: invalid
+      '403':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: denied
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: denied
+      '503':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: unavailable
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: unavailable
+    parameters:
+    - in: query
+      name: search
+      required: false
+      schema:
+        type: string
+        maxLength: 200
+    - in: query
+      name: offset
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 1000000
+        default: 0
+    - in: query
+      name: pending
+      required: false
+      schema:
+        type: boolean
+adminInvitationCode:
+  get:
+    operationId: adminInvitationCode
+    summary: Dettaglio codice invito
+    description: Sessione Admin richiesta.
+    x-consumer: CommunityControls
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - data
+              properties:
+                status:
+                  const: ok
+                data:
+                  type: object
+                  required:
+                  - items
+                  - hasMore
+                  - owner
+                  properties:
+                    items:
+                      type: array
+                      items:
+                        type: object
+                        required:
+                        - id
+                        - email
+                        - registeredAt
+                        - confirmedAt
+                        - considered
+                        properties:
+                          id:
+                            type: string
+                            format: uuid
+                            example: f0000000-0000-4000-8000-000000000001
+                          email:
+                            type:
+                            - string
+                            - 'null'
+                          registeredAt:
+                            type: string
+                            example: '2026-12-01T10:00:00Z'
+                          confirmedAt:
+                            type: string
+                            example: '2026-12-01T10:00:00Z'
+                          considered:
+                            type: boolean
+                      maxItems: 30
+                    hasMore:
+                      type: boolean
+                    owner:
+                      $ref: ./schemas.yaml#/InvitationCode
+            example:
+              status: ok
+              data:
+                items: []
+                hasMore: false
+                owner:
+                  id: f0000000-0000-4000-8000-000000000001
+                  email: null
+                  code: Fixture
+                  total: 0
+                  pending: 0
+      '400':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: invalid
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: invalid
+      '403':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: denied
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: denied
+      '503':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: unavailable
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: unavailable
+      '404':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: not_found
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: not_found
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+        example: f0000000-0000-4000-8000-000000000001
+    - in: query
+      name: offset
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 1000000
+        default: 0
+    - in: query
+      name: pending
+      required: false
+      schema:
+        type: boolean
+    - in: query
+      name: search
+      required: false
+      schema:
+        type: string
+        maxLength: 200

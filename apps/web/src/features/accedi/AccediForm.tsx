@@ -1,6 +1,6 @@
 "use client";
 
-import {useActionState, useState} from "react";
+import {useActionState, useEffect, useRef, useState} from "react";
 import {useFormStatus} from "react-dom";
 import Link from "next/link";
 import {CircleAlertIcon, EyeIcon, EyeOffIcon} from "lucide-react";
@@ -40,10 +40,18 @@ export default function AccediForm({
 }: AccediFormProps) {
 	const [state, formAction] = useActionState(signInWithPassword, INITIAL_AUTH_STATE);
 	const [showPassword, setShowPassword] = useState(false);
+	const formRef = useRef<HTMLFormElement>(null);
+
+	useEffect(() => {
+		if (state.status !== "error") return;
+		const form = formRef.current;
+		const target = form?.querySelector<HTMLElement>('[aria-invalid="true"], [data-auth-error]');
+		target?.focus();
+	}, [state]);
 
 	return (
 		<div className="flex flex-col gap-6">
-			<form {...props} action={formAction} className={cn("flex flex-col gap-6", className)}>
+			<form {...props} ref={formRef} action={formAction} className={cn("flex flex-col gap-6", className)}>
 				<input type="hidden" name="next" value={nextPath} />
 				<FieldGroup>
 					<div className="flex flex-col items-center gap-1 text-center">
@@ -74,9 +82,10 @@ export default function AccediForm({
 							placeholder="nome@esempio.it"
 							autoComplete="email"
 							aria-invalid={Boolean(state.fieldErrors?.email)}
+							aria-describedby={state.fieldErrors?.email ? "login-email-error" : undefined}
 							required
 						/>
-						<FieldError>{state.fieldErrors?.email}</FieldError>
+						<FieldError id="login-email-error">{state.fieldErrors?.email}</FieldError>
 					</Field>
 
 					<Field data-invalid={Boolean(state.fieldErrors?.password)}>
@@ -94,6 +103,7 @@ export default function AccediForm({
 								maxLength={128}
 								autoComplete="current-password"
 								aria-invalid={Boolean(state.fieldErrors?.password)}
+								aria-describedby={state.fieldErrors?.password ? "login-password-error" : undefined}
 								required
 							/>
 							<InputGroupAddon align="inline-end">
@@ -111,11 +121,11 @@ export default function AccediForm({
 								</InputGroupButton>
 							</InputGroupAddon>
 						</InputGroup>
-						<FieldError>{state.fieldErrors?.password}</FieldError>
+						<FieldError id="login-password-error">{state.fieldErrors?.password}</FieldError>
 					</Field>
 
 					{state.message && (
-						<Alert variant="destructive" aria-live="polite">
+						<Alert variant="destructive" aria-live="polite" tabIndex={-1} data-auth-error>
 							<CircleAlertIcon aria-hidden="true" />
 							<AlertTitle>Accesso non riuscito</AlertTitle>
 							<AlertDescription>{state.message}</AlertDescription>

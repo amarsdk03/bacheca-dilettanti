@@ -1,3 +1,4 @@
+import {logFailure} from "@/server/diagnostics";
 import {isSuspendedProfile} from "@/features/category-availability";
 import {experienceTeamReferences, publicTeamExperienceNames} from "@/features/profilo/team-profile";
 import "server-only";
@@ -108,8 +109,8 @@ async function loadAuthorSummary(profileId: string, type: ActiveAnnouncementType
 	let teams = new Map();
 	try {
 		teams = new Map((await loadPublicTeamProfiles(admin, experienceTeamReferences(rawCareer, "titolo").map(team => team.profileId))).map(team => [team.profileId, team]));
-	} catch (error) {
-		console.error("[publish-confirmation] Profile career lookup failed", {cause: error instanceof Error ? error.name : "unknown"});
+	} catch {
+		logFailure("publish-confirmation", "PROFILE_CAREER_LOOKUP_FAILED");
 	}
 	const career = publicTeamExperienceNames(rawCareer, teams, "titolo");
 	const locations = records(row.localita_profilo).filter(item => item.sottoprofilo === profileType && (item.id_sottoprofilo === null || item.id_sottoprofilo === child.id)).flatMap(item => {
@@ -155,7 +156,7 @@ export async function loadPublishConfirmation(id: string): Promise<PublishConfir
 			.is("eliminato_il", null).eq("uuid", id)
 			.maybeSingle();
 		if (error) {
-			console.error("[publish-confirmation] Owner query failed", {code: error.code});
+			logFailure("publish-confirmation", "OWNER_QUERY_FAILED");
 			return {status: "error"};
 		}
 		if (!data || !isActiveAnnouncementType(data.tipologia_annuncio)) return {status: "not-found"};
@@ -180,8 +181,8 @@ export async function loadPublishConfirmation(id: string): Promise<PublishConfir
 		const imagePath = cleanText(media?.link_media);
 		const imageUrl = imagePath ? `/api/metadata/annuncio-immagine?id=${encodeURIComponent(id)}&owner=1` : null;
 
-		const authorSummary = await loadAuthorSummary(String(data.autore_annuncio), type).catch(error => {
-			console.error("[publish-confirmation] Author summary lookup failed", {cause: error instanceof Error ? error.name : "unknown"});
+		const authorSummary = await loadAuthorSummary(String(data.autore_annuncio), type).catch(() => {
+			logFailure("publish-confirmation", "AUTHOR_SUMMARY_LOOKUP_FAILED");
 			return null;
 		});
 		const author = authorSummary?.name ?? option.label;
@@ -193,7 +194,7 @@ export async function loadPublishConfirmation(id: string): Promise<PublishConfir
 				.eq("uuid_profilo", String(data.autore_annuncio))
 				.maybeSingle();
 			if (playerError) {
-				console.error("[publish-confirmation] Player team lookup failed", {code: playerError.code});
+				logFailure("publish-confirmation", "PLAYER_TEAM_LOOKUP_FAILED");
 			} else {
 				teamReferences = experienceTeamReferences(player?.storico_carriera, "titolo");
 			}
@@ -218,8 +219,8 @@ export async function loadPublishConfirmation(id: string): Promise<PublishConfir
     detail.qualifiche_licenze = publicTeamExperienceNames(savedQualifications, teamsById, "ente");
     content = announcementContent(type, detail, locations, true, cleanText(row.titolo_annuncio));
    }
-		} catch (error) {
-			console.error("[publish-confirmation] Linked team lookup failed", {cause: error instanceof Error ? error.name : "unknown"});
+		} catch {
+			logFailure("publish-confirmation", "LINKED_TEAM_LOOKUP_FAILED");
 		}
 		const preview: AnnouncementPreviewData = {
 			id,
@@ -250,8 +251,8 @@ export async function loadPublishConfirmation(id: string): Promise<PublishConfir
 			awaitingPayment: !isSuspendedProfile(option.profileType) && data.stato_annuncio === "in_attesa_pagamento",
 			isListed: !isSuspendedProfile(option.profileType) && isAnnouncementListed(data.stato_annuncio, data.nascosto, data.privato),
 		};
-	} catch (error) {
-		console.error("[publish-confirmation] Unexpected query failure", {cause: error instanceof Error ? error.name : "unknown"});
+	} catch {
+		logFailure("publish-confirmation", "UNEXPECTED_QUERY_FAILURE");
 		return {status: "error"};
 	}
 }

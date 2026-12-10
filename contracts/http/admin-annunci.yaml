@@ -1,0 +1,742 @@
+adminAnnouncementList:
+  get:
+    operationId: adminAnnouncementList
+    summary: Elenco annunci
+    description: Sessione Admin richiesta. Fino a 30 record per pagina.
+    x-consumer: transport Annunci
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - page
+              properties:
+                status:
+                  const: ok
+                page:
+                  type: object
+                  required:
+                  - items
+                  - hasMore
+                  - nextCursor
+                  properties:
+                    items:
+                      type: array
+                      items:
+                        $ref: ./schemas.yaml#/AnnouncementRow
+                      maxItems: 30
+                    hasMore:
+                      type: boolean
+                    nextCursor:
+                      type:
+                      - string
+                      - 'null'
+            example:
+              status: ok
+              page:
+                items: []
+                hasMore: false
+                nextCursor: null
+      '400':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              properties:
+                status:
+                  const: invalid
+                code:
+                  type: string
+                  enum:
+                  - INVALID_QUERY
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: invalid
+              code: INVALID_QUERY
+      '403':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              properties:
+                status:
+                  const: denied
+                code:
+                  type: string
+                  enum:
+                  - ACCESS_DENIED
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: denied
+              code: ACCESS_DENIED
+      '503':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              - correlationId
+              properties:
+                status:
+                  const: unavailable
+                code:
+                  type: string
+                  enum:
+                  - ANNOUNCEMENTS_UNAVAILABLE
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: unavailable
+              code: ANNOUNCEMENTS_UNAVAILABLE
+              correlationId: f0000000-0000-4000-8000-000000000001
+    parameters:
+    - in: query
+      name: search
+      required: false
+      schema:
+        type: string
+      description: Fino a 200 caratteri dopo il trim.
+    - in: query
+      name: status
+      required: false
+      schema:
+        type: string
+        enum:
+        - pubblicato
+        - in_revisione
+        - rifiutato
+        - in_attesa_pagamento
+    - in: query
+      name: type
+      required: false
+      schema:
+        type: string
+    - in: query
+      name: visibility
+      required: false
+      schema:
+        type: string
+        enum:
+        - all
+        - shown
+        - hidden
+        - unknown
+    - in: query
+      name: trash
+      required: false
+      schema:
+        type: string
+        enum:
+        - exclude
+        - only
+        - all
+    - in: query
+      name: cursor
+      required: false
+      schema:
+        type: string
+        pattern: ^[A-Za-z0-9_-]+$
+        maxLength: 4096
+adminAnnouncementDetail:
+  get:
+    operationId: adminAnnouncementDetail
+    summary: Dettaglio annuncio
+    description: Sessione Admin richiesta.
+    x-consumer: transport Annunci
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - detail
+              properties:
+                status:
+                  const: ok
+                detail:
+                  $ref: ./schemas.yaml#/AnnouncementDetail
+            example:
+              status: ok
+              detail:
+                summary:
+                  id: f0000000-0000-4000-8000-000000000001
+                  title: null
+                  type: Fixture
+                  status: null
+                  hidden: null
+                  private: null
+                  creatorId: null
+                  createdAt: null
+                  updatedAt: null
+                  rowFingerprint: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                  author:
+                    profileId: null
+                    userId: null
+                    displayName: Fixture
+                    anonymous: null
+                    available: false
+                metadata:
+                  moderationInfo: null
+                  level: null
+                  priorityActive: false
+                  priorityStartsAt: null
+                  priorityEndsAt: null
+                  updatedById: null
+                content:
+                  type: Fixture
+                  fields: {}
+                locations: []
+                contacts: []
+                links: []
+                media: []
+                contentFingerprint: Fixture
+                complete: false
+                issues: []
+      '400':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              properties:
+                status:
+                  const: invalid
+                code:
+                  type: string
+                  enum:
+                  - INVALID_ANNOUNCEMENT_ID
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: invalid
+              code: INVALID_ANNOUNCEMENT_ID
+      '403':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              properties:
+                status:
+                  const: denied
+                code:
+                  type: string
+                  enum:
+                  - ACCESS_DENIED
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: denied
+              code: ACCESS_DENIED
+      '503':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              - correlationId
+              properties:
+                status:
+                  const: unavailable
+                code:
+                  type: string
+                  enum:
+                  - ANNOUNCEMENTS_UNAVAILABLE
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: unavailable
+              code: ANNOUNCEMENTS_UNAVAILABLE
+              correlationId: f0000000-0000-4000-8000-000000000001
+      '404':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              properties:
+                status:
+                  const: not_found
+                code:
+                  type: string
+                  enum:
+                  - ANNOUNCEMENT_NOT_FOUND
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: not_found
+              code: ANNOUNCEMENT_NOT_FOUND
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+        example: f0000000-0000-4000-8000-000000000001
+adminExportAnnouncements:
+  post:
+    operationId: adminExportAnnouncements
+    summary: Esportazione annunci
+    description: Sessione Admin e Origin pari all'origine del sito. JSON UTF-8 fino a 1 MiB, da 1 a 30 ID distinti e fingerprint
+      coerente. Consegna un allegato CSV.
+    x-consumer: export-transport Annunci
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: CSV UTF-8
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie, Origin
+          X-Content-Type-Options:
+            required: true
+            schema:
+              const: nosniff
+          Content-Disposition:
+            required: true
+            schema:
+              type: string
+        content:
+          text/csv:
+            schema:
+              type: string
+              example: "Titolo,Autore\r\nAnnuncio fixture,Autore fixture\r\n"
+            example: "Titolo,Autore\r\nAnnuncio fixture,Autore fixture\r\n"
+      '400':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie, Origin
+          X-Content-Type-Options:
+            required: true
+            schema:
+              const: nosniff
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - correlationId
+              properties:
+                status:
+                  const: invalid
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: invalid
+              correlationId: f0000000-0000-4000-8000-000000000001
+      '403':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie, Origin
+          X-Content-Type-Options:
+            required: true
+            schema:
+              const: nosniff
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - correlationId
+              properties:
+                status:
+                  const: denied
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: denied
+              correlationId: f0000000-0000-4000-8000-000000000001
+      '409':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie, Origin
+          X-Content-Type-Options:
+            required: true
+            schema:
+              const: nosniff
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - correlationId
+              properties:
+                status:
+                  const: conflict
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: conflict
+              correlationId: f0000000-0000-4000-8000-000000000001
+      '503':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie, Origin
+          X-Content-Type-Options:
+            required: true
+            schema:
+              const: nosniff
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - correlationId
+              properties:
+                status:
+                  const: unavailable
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: unavailable
+              correlationId: f0000000-0000-4000-8000-000000000001
+    parameters:
+    - in: header
+      name: Origin
+      required: true
+      schema:
+        type: string
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [query, selection]
+            additionalProperties: false
+            properties:
+              query:
+                type: object
+                additionalProperties: false
+                properties:
+                  search:
+                    type: string
+                    maxLength: 200
+                  status:
+                    type: [string, 'null']
+                  type:
+                    type: [string, 'null']
+                  visibility:
+                    enum: [all, shown, hidden, unknown]
+                  trash:
+                    enum: [exclude, only, all]
+                  limit:
+                    const: 30
+                  cursor:
+                    type: [string, 'null']
+                    maxLength: 4096
+              selection:
+                type: array
+                items:
+                  type: object
+                  required:
+                  - id
+                  - rowFingerprint
+                  - authorName
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+          example:
+            query:
+              search: ''
+              status: null
+              type: null
+              visibility: all
+              trash: exclude
+              limit: 30
+              cursor: null
+            selection:
+            - id: f0000000-0000-4000-8000-000000000001
+              rowFingerprint: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              authorName: Fixture

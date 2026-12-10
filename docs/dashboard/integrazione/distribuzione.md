@@ -16,8 +16,8 @@ Applicare la migrazione dopo quelle precedenti, inclusa `20261116162039_admin_an
 
 ## Utilizzo
 
-1. In **Canali**, registrare nome, URL del canale WhatsApp e ambito regionale o
-   nazionale. Non vengono creati canali automaticamente. Archiviare un canale lo
+1. Usare **Aggiungi canale** in **Canali** o nella coda senza canali e registrare
+   nome, URL del canale WhatsApp e ambito regionale o nazionale. Non vengono creati canali automaticamente. Archiviare un canale lo
    esclude dalle nuove preparazioni, conservando pubblicazioni e revisioni;
    può essere riattivato. Il limite è 200 canali attivi.
 2. **Da condividere** elenca soltanto annunci anche in revisione o rifiutati, purché non privati, non oscurati
@@ -43,6 +43,9 @@ Applicare la migrazione dopo quelle precedenti, inclusa `20261116162039_admin_an
 La ricerca testuale si applica con **Filtra**; gli altri filtri aggiornano subito
 URL e risultati senza applicare il testo ancora in bozza. Date dello storico per
 giornata intera in Europe/Rome. Filtri e schede sono condivisibili tramite URL.
+Quando cambia l’URL della lista, la lettura precedente viene annullata e la
+selezione riparte dalla pagina corrente. Gli errori della lista riportano il
+riferimento ricevuto dal server, quando disponibile. [Trasporti e verifiche B22](../../v2.0/blocks/B22.md)
 I dialog avvertono prima di scartare modifiche; la chiusura della scheda usa anche
 il controllo nativo del browser. Le modifiche non salvate non costituiscono una
 bozza persistente.

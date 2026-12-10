@@ -1,0 +1,142 @@
+{
+  "releases": [
+    {
+      "version": "1.0.0",
+      "pushDate": "2026-11-16",
+      "releaseDate": null,
+      "source": "README.md, tag v1.0.0",
+      "changes": [
+        {
+          "id": "personalizzazione-pagine-profilo",
+          "category": "Profili",
+          "type": "miglioramento",
+          "scope": "frontend",
+          "text": "Le pagine dei profili hanno più opzioni di personalizzazione e un’interfaccia aggiornata."
+        },
+        {
+          "id": "dati-annunci-ampliati",
+          "category": "Annunci",
+          "type": "miglioramento",
+          "scope": "entrambi",
+          "text": "Gli annunci includono dati più dettagliati su gruppi squadra, categorie, contenuti e promozioni professionali."
+        },
+        {
+          "id": "centro-notifiche-filtri",
+          "category": "Notifiche",
+          "type": "aggiunta",
+          "scope": "entrambi",
+          "text": "Il centro notifiche offre filtri per tipologia, avvisi browser e aggiornamenti su interessi, follower e annunci seguiti."
+        }
+      ]
+    },
+    {
+      "version": "0.8.0",
+      "pushDate": "2026-09-17",
+      "releaseDate": null,
+      "source": "README.md, tag v0.8.0",
+      "changes": [
+        {
+          "id": "web-homepage",
+          "category": "Piattaforma",
+          "type": "aggiunta",
+          "scope": "frontend",
+          "text": "La homepage presenta la piattaforma e i suoi servizi."
+        },
+        {
+          "id": "aggiornamenti-editoriali",
+          "category": "Piattaforma",
+          "type": "aggiunta",
+          "scope": "frontend",
+          "text": "Gli aggiornamenti editoriali sono consultabili sul sito."
+        },
+        {
+          "id": "contatti-e-partner",
+          "category": "Piattaforma",
+          "type": "aggiunta",
+          "scope": "frontend",
+          "text": "Il sito include pagine dedicate ai contatti e ai partner."
+        },
+        {
+          "id": "accesso-email-verificata",
+          "category": "Account",
+          "type": "aggiunta",
+          "scope": "entrambi",
+          "text": "L’account personale consente la registrazione e l’accesso tramite email verificata."
+        },
+        {
+          "id": "directory-profili",
+          "category": "Profili",
+          "type": "aggiunta",
+          "scope": "entrambi",
+          "text": "La directory permette di cercare e filtrare i profili e consultarne i dettagli pubblici."
+        },
+        {
+          "id": "directory-annunci",
+          "category": "Annunci",
+          "type": "aggiunta",
+          "scope": "entrambi",
+          "text": "La directory permette di cercare e filtrare gli annunci e consultarne i dettagli pubblici."
+        },
+        {
+          "id": "wizard-pubblicazione-annunci",
+          "category": "Annunci",
+          "type": "aggiunta",
+          "scope": "entrambi",
+          "text": "Il sito offre un percorso guidato per pubblicare un annuncio."
+        }
+      ]
+    }
+  ],
+  "unreleased": [
+    {
+      "id": "web-assistenza-checkout-legacy",
+      "category": "Pagamenti",
+      "type": "correzione",
+      "scope": "frontend",
+      "text": "Il messaggio di indisponibilità del checkout prioritario indirizza all’assistenza."
+    },
+    {
+      "id": "web-autore-dati-strutturati",
+      "category": "Indicizzazione",
+      "type": "correzione",
+      "scope": "backend",
+      "text": "I dati strutturati degli annunci indicano il tipo e l’URL del profilo pubblico per gli autori identificabili."
+    },
+    {
+      "id": "web-errori-form-accessibili",
+      "category": "Accessibilità",
+      "type": "miglioramento",
+      "scope": "frontend",
+      "text": "I campi di accesso e registrazione identificano i relativi errori di validazione."
+    },
+    {
+      "id": "web-movimento-ridotto-home",
+      "category": "Accessibilità",
+      "type": "correzione",
+      "scope": "frontend",
+      "text": "La home presenta il titolo e gli indicatori decorativi senza animazione quando è attiva la preferenza di movimento ridotto."
+    },
+    {
+      "id": "web-riprova-errore-pagina",
+      "category": "Piattaforma",
+      "type": "miglioramento",
+      "scope": "frontend",
+      "text": "Una pagina temporaneamente indisponibile offre un comando per riprovare il caricamento."
+    },
+    {
+      "id": "web-salto-navigazione",
+      "category": "Accessibilità",
+      "type": "miglioramento",
+      "scope": "frontend",
+      "text": "Un collegamento da tastiera permette di raggiungere il contenuto della pagina dopo la navigazione."
+    },
+    {
+      "id": "web-sitemap-risposta-incompleta",
+      "category": "Indicizzazione",
+      "type": "correzione",
+      "scope": "backend",
+      "text": "La sitemap segnala l’indisponibilità dei dati quando una lettura fallisce e conserva gli URL con date facoltative mancanti."
+    }
+  ],
+  "latestDeployment": null
+}

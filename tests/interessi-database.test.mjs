@@ -1,7 +1,13 @@
 import { PGlite } from "./helpers/pglite.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {fileURLToPath} from "node:url";
 import {test} from "node:test";
+import {adminServerLoader} from "./helpers/admin-server-loader.mjs";
+
+const {readInterestHistory, readInterestQueue} = adminServerLoader()(
+	fileURLToPath(import.meta.resolve("@bacheca/backend/interest-reads")),
+);
 
 const migration = readFileSync(new URL("../supabase/migrations/20261005121608_manifestazioni_interesse.sql", import.meta.url), "utf8");
 const migrationSql = name => readFileSync(new URL("../supabase/migrations/" + name + ".sql", import.meta.url), "utf8");
@@ -232,15 +238,23 @@ test("interests migration enforces contacts, ownership, privacy, per-user quotas
 			"uuid_annuncio,email,conferma_titolarita,consenso_condivisione,versione_consensi,creato_il)",
 			"select uuid_utente_mittente,uuid_profilo_mittente,sottoprofilo_mittente,id_sottoprofilo_mittente,uuid_utente_destinatario,",
 			"uuid_annuncio,email,true,true,versione_consensi,creato_il",
-			"from private.manifestazioni_interesse cross join generate_series(1,21) where id=1"].join(" "));
+			"from private.manifestazioni_interesse cross join generate_series(1,31) where id=1"].join(" "));
 		await identify(2);
 		const first = await history("ricevute");
 		const rest = await history("ricevute", first.nextCursor);
+		const historyReader = {rpc: async (name, args) => {
+			assert.equal(name, "my_interest_history");
+			const data = await history(args.p_direction, {date: args.p_cursor_date, id: args.p_cursor_id});
+			return {data, error: null};
+		}};
+		const firstPage = await readInterestHistory(historyReader, "ricevute", null);
+		assert.deepEqual(firstPage, first);
+		assert.deepEqual(await readInterestHistory(historyReader, "ricevute", firstPage.nextCursor), rest);
 		assert.equal(first.items.length, 20);
 		assert.match(first.nextCursor.date, /\.123456/);
-		assert.equal(rest.items.length, 5);
+		assert.equal(rest.items.length, 15);
 		assert.equal(rest.nextCursor, null);
-		assert.equal(new Set([...first.items, ...rest.items].map(item => item.id)).size, 25);
+		assert.equal(new Set([...first.items, ...rest.items].map(item => item.id)).size, 35);
 
 		await t.test("moderation hides undelivered requests and records exactly one approved delivery", async () => {
 			await db.exec(`
@@ -329,6 +343,58 @@ test("interests migration enforces contacts, ownership, privacy, per-user quotas
 			assert.equal(sent[0].moderationStatus, "rejected");
 			assert.equal(sent[0].moderationReason, "Non pertinente");
 			assert.equal(sent[1].moderationStatus, "approved");
+
+			await identify(3);
+			const queueReader = {rpc: async (name, args) => {
+				assert.equal(name, "admin_list_interests_v1");
+				return {data: await list(args.p_status, args.p_before), error: null};
+			}};
+			const firstQueuePage = await readInterestQueue(queueReader, "approved", null);
+			assert.deepEqual(firstQueuePage, await list("approved"));
+			const nextQueuePage = await readInterestQueue(queueReader, "approved", firstQueuePage.nextCursor);
+			assert.deepEqual(nextQueuePage, await list("approved", firstQueuePage.nextCursor));
+			assert.equal(firstQueuePage.items.length, 30);
+			assert.equal(nextQueuePage.items.length, 6);
+			assert.equal(nextQueuePage.nextCursor, null);
+			const items = [...firstQueuePage.items, ...nextQueuePage.items];
+			assert.equal(new Set(items.map(item => item.id)).size, 36);
+			assert.ok(items.some(item => item.decidedAt === null && item.decidedBy === null && item.message === null));
+			assert.ok(items.every(item => !Object.hasOwn(item, "email") && !Object.hasOwn(item, "phone")));
+
+			// A delivery made before moderation is final, even without an admin decision.
+			const historical = items.find(item => item.id === oldItem.id);
+			assert.ok(historical);
+			assert.equal(historical.decidedAt, null);
+			assert.equal(historical.decidedBy, null);
+			assert.equal(await decide(historical.id, "approved"), "ok");
+			assert.equal(await decide(historical.id, "rejected", "Tardiva"), "conflict");
+			await db.exec("reset role");
+			assert.equal(await notificationCount(), legacy + 1);
+			const historicalRow = await db.query("select decisa_il, decisa_da, stato_moderazione from private.manifestazioni_interesse where id=$1", [historical.id]);
+			assert.deepEqual(historicalRow.rows, [{decisa_il: null, decisa_da: null, stato_moderazione: "approved"}]);
+		});
+
+		await t.test("the moderated v2 writer keeps the Italian day, cooldown, message and role boundaries", async () => {
+			await clock("2027-03-28T21:59:59Z");
+			const pending = {status: "success", moderationStatus: "pending"};
+			await assert.rejects(() => call(id(3, 10), "🙂".repeat(301)), {code: "22023"});
+			for (let n = 10; n < 20; n++) assert.deepEqual(await call(id(3, n), "🙂".repeat(300)), pending);
+			const daily = await call(id(3, 20), null);
+			assert.equal(daily.status, "daily_limit");
+			assert.equal(new Date(daily.retryAt).toISOString(), "2027-03-28T22:00:00.000Z");
+			await clock("2027-03-28T22:00:00Z");
+			assert.deepEqual(await call(id(3, 20), null), pending);
+			await clock("2027-05-27T21:59:58Z");
+			const sameTarget = await call(id(3, 10), null);
+			assert.equal(sameTarget.status, "target_limit");
+			assert.equal(new Date(sameTarget.retryAt).toISOString(), "2027-05-27T21:59:59.000Z");
+			await clock("2027-05-27T21:59:59Z");
+			assert.deepEqual(await call(id(3, 10), null), pending);
+			await assert.rejects(() => db.query("select public.admin_decide_interest_v1(1,'approved',null)"), {code: "42501"});
+			for (const role of ["anon", "authenticated"]) {
+				await as(role);
+				await assert.rejects(() => call(id(3, 21), null), {code: "42501"});
+			}
 		});
 	});
 });

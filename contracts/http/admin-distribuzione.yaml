@@ -1,0 +1,550 @@
+adminDistribution:
+  get:
+    operationId: adminDistribution
+    summary: Elenco distribuzione
+    description: Sessione Admin richiesta. La vista seleziona coda, pubblicazioni o canali. Fino a 30 record.
+    x-consumer: DistributionWorkspace
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - data
+              properties:
+                status:
+                  const: ok
+                data:
+                  anyOf:
+                  - type: object
+                    required:
+                    - items
+                    - hasMore
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                          - id
+                          - announcementId
+                          - title
+                          - type
+                          - createdAt
+                          - origin
+                          - regions
+                          - unassigned
+                          - destinations
+                          properties:
+                            id:
+                              type: string
+                            announcementId:
+                              type: string
+                              format: uuid
+                              example: f0000000-0000-4000-8000-000000000001
+                            title:
+                              type: string
+                            type:
+                              type: string
+                            createdAt:
+                              type:
+                              - string
+                              - 'null'
+                            origin:
+                              type: string
+                            regions:
+                              type: array
+                              items:
+                                type: string
+                            unassigned:
+                              type: boolean
+                            destinations:
+                              type: array
+                              items:
+                                type: object
+                                required:
+                                - channelId
+                                - name
+                                - state
+                                - recordId
+                                properties:
+                                  channelId:
+                                    type: string
+                                    format: uuid
+                                    example: f0000000-0000-4000-8000-000000000001
+                                  name:
+                                    type: string
+                                  state:
+                                    type: string
+                                    enum:
+                                    - unprepared
+                                    - draft
+                                    - published
+                                    - stale
+                                    - source
+                                    - unassigned
+                                    - unavailable
+                                  recordId:
+                                    type:
+                                    - string
+                                    - 'null'
+                              maxItems: 200
+                        maxItems: 30
+                      hasMore:
+                        type: boolean
+                  - type: object
+                    required:
+                    - items
+                    - hasMore
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: ./schemas.yaml#/DistributionPublication
+                        maxItems: 30
+                      hasMore:
+                        type: boolean
+                  - type: object
+                    required:
+                    - items
+                    - hasMore
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                          - id
+                          - name
+                          - url
+                          - region
+                          - active
+                          - version
+                          properties:
+                            id:
+                              type: string
+                              format: uuid
+                              example: f0000000-0000-4000-8000-000000000001
+                            name:
+                              type: string
+                            url:
+                              type: string
+                            region:
+                              type:
+                              - string
+                              - 'null'
+                            active:
+                              type: boolean
+                            version:
+                              type: integer
+                        maxItems: 30
+                      hasMore:
+                        type: boolean
+            example:
+              status: ok
+              data:
+                items: []
+                hasMore: false
+      '400':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: invalid
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: invalid
+      '403':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: denied
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: denied
+      '503':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: unavailable
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: unavailable
+      '404':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: not_found
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: not_found
+    parameters:
+    - in: query
+      name: view
+      required: false
+      schema:
+        type: string
+        enum:
+        - queue
+        - publications
+        - channels
+    - in: query
+      name: search
+      required: false
+      schema:
+        type: string
+    - in: query
+      name: channel
+      required: false
+      schema:
+        type: string
+    - in: query
+      name: region
+      required: false
+      schema:
+        type: string
+    - in: query
+      name: type
+      required: false
+      schema:
+        type: string
+    - in: query
+      name: state
+      required: false
+      schema:
+        type: string
+    - in: query
+      name: from
+      required: false
+      schema:
+        type: string
+    - in: query
+      name: to
+      required: false
+      schema:
+        type: string
+    - in: query
+      name: offset
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 999990
+        multipleOf: 30
+        default: 0
+adminDistributionDetail:
+  get:
+    operationId: adminDistributionDetail
+    summary: Dettaglio distribuzione
+    description: Sessione Admin richiesta.
+    x-consumer: DistributionWorkspace
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - data
+              properties:
+                status:
+                  const: ok
+                data:
+                  type: object
+                  required:
+                  - detail
+                  - sourceHash
+                  - record
+                  - sourceHere
+                  - generated
+                  - history
+                  properties:
+                    detail:
+                      anyOf:
+                      - type: 'null'
+                      - $ref: ./schemas.yaml#/AnnouncementDetail
+                    sourceHash:
+                      type:
+                      - string
+                      - 'null'
+                    record:
+                      anyOf:
+                      - type: 'null'
+                      - $ref: ./schemas.yaml#/DistributionPublication
+                    sourceHere:
+                      type: boolean
+                    generated:
+                      anyOf:
+                      - type: 'null'
+                      - type: object
+                        required:
+                        - text
+                        - templateVersion
+                        - temporary
+                        properties:
+                          text:
+                            type: string
+                          templateVersion:
+                            type: string
+                          temporary:
+                            type: boolean
+                    history:
+                      type: array
+                      items:
+                        type: object
+                        required:
+                        - version
+                        - createdAt
+                        - text
+                        - url
+                        - confirmed
+                        - manual
+                        properties:
+                          version:
+                            type: integer
+                          createdAt:
+                            type: string
+                            example: '2026-12-01T10:00:00Z'
+                          text:
+                            type: string
+                          url:
+                            type:
+                            - string
+                            - 'null'
+                          confirmed:
+                            type: boolean
+                          manual:
+                            type: boolean
+            example:
+              status: ok
+              data:
+                detail: null
+                sourceHash: null
+                record: null
+                sourceHere: false
+                generated: null
+                history: []
+      '400':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: invalid
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: invalid
+      '403':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: denied
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: denied
+      '503':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: unavailable
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: unavailable
+      '404':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: not_found
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: not_found
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+        example: f0000000-0000-4000-8000-000000000001
+    - in: query
+      name: channelId
+      required: false
+      schema:
+        type: string
+        format: uuid
+        example: f0000000-0000-4000-8000-000000000001
+    - in: query
+      name: recordId
+      required: false
+      schema:
+        type: string
+        format: uuid
+        example: f0000000-0000-4000-8000-000000000001

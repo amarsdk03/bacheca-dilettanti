@@ -5,7 +5,7 @@ const monorepoRoot = path.resolve(__dirname, "../..");
 
 const nextConfig: NextConfig = {
 	outputFileTracingRoot: monorepoRoot,
-	transpilePackages: ["@bacheca/database", "@bacheca/announcements"],
+	transpilePackages: ["@bacheca/database", "@bacheca/announcements", "@bacheca/domain", "@bacheca/backend", "@bacheca/ui"],
 	turbopack: {
 		root: monorepoRoot,
 	},

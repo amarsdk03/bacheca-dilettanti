@@ -1,0 +1,56 @@
+openapi: 3.1.2
+info:
+  title: Bacheca Dilettanti admin
+  version: 2.0.0
+  description: Contratti interni dei gestori Next.js. HEAD e OPTIONS impliciti sono forniti da Next.js. Il proxy può applicare
+    risposte di manutenzione comuni prima del gestore.
+paths:
+  /api/profili/squadre:
+    $ref: ./admin-profili.yaml#/adminSquadre
+  /api/profili/tornei:
+    $ref: ./admin-profili.yaml#/adminTornei
+  /api/profili/immagine:
+    $ref: ./admin-media.yaml#/adminProfileImage
+  /api/registro-attivita:
+    $ref: ./admin-audit.yaml#/adminAuditList
+  /api/registro-attivita/{id}:
+    $ref: ./admin-audit.yaml#/adminAuditDetail
+  /api/home/summary:
+    $ref: ./admin-home.yaml#/adminHomeSummary
+  /api/home/activity:
+    $ref: ./admin-home.yaml#/adminHomeActivity
+  /api/home/charts:
+    $ref: ./admin-home.yaml#/adminHomeCharts
+  /api/annunci:
+    $ref: ./admin-annunci.yaml#/adminAnnouncementList
+  /api/annunci/{id}:
+    $ref: ./admin-annunci.yaml#/adminAnnouncementDetail
+  /api/annunci/export:
+    $ref: ./admin-annunci.yaml#/adminExportAnnouncements
+  /api/utenti:
+    $ref: ./admin-persone.yaml#/adminUsers
+  /api/utenti/{id}:
+    $ref: ./admin-persone.yaml#/adminUser
+  /api/profili:
+    $ref: ./admin-persone.yaml#/adminProfiles
+  /api/profili/{id}:
+    $ref: ./admin-persone.yaml#/adminProfile
+  /api/segnalazioni:
+    $ref: ./admin-community.yaml#/adminReports
+  /api/segnalazioni/{id}:
+    $ref: ./admin-community.yaml#/adminReport
+  /api/codici-invito:
+    $ref: ./admin-community.yaml#/adminInvitationCodes
+  /api/codici-invito/{id}:
+    $ref: ./admin-community.yaml#/adminInvitationCode
+  /api/distribuzione:
+    $ref: ./admin-distribuzione.yaml#/adminDistribution
+  /api/distribuzione/{id}:
+    $ref: ./admin-distribuzione.yaml#/adminDistributionDetail
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: sb-<project-ref>-auth-token
+      description: Cookie Supabase SSR, eventualmente segmentato. Si usa il nome configurato dal progetto.

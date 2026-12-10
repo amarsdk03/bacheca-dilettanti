@@ -1,19 +1,15 @@
+import {adminListHref, type AdminReadHref} from "../../dashboard/http-contract";
+import {ADMIN_READ_STATUS, readAdminJson} from "../../dashboard/client/read-json";
 import type {AnnouncementDetailResult, AnnouncementListResult} from "../contracts";
 import type {AnnunciUrl} from "../url-state";
 
 type Result = AnnouncementListResult | AnnouncementDetailResult;
-async function read<T extends Result>(href: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch(href, { signal, cache: "no-store", credentials: "same-origin", headers: { Accept: "application/json" } });
-  if (response.status === 403) return { status: "denied", code: "ACCESS_DENIED" } as T;
-  if (!response.headers.get("content-type")?.includes("application/json")) throw new Error("ANNOUNCEMENTS_UNAVAILABLE");
-  const value: unknown = await response.json();
-  if (!value || typeof value !== "object" || !("status" in value)) throw new Error("ANNOUNCEMENTS_UNAVAILABLE");
-  const expected: Record<string, number> = { ok: 200, invalid: 400, denied: 403, not_found: 404, unavailable: 503 };
-  if (typeof value.status !== "string" || expected[value.status] !== response.status) throw new Error("ANNOUNCEMENTS_UNAVAILABLE");
-  return value as T;
+async function read<T extends Result>(href: AdminReadHref, signal: AbortSignal): Promise<T> {
+  const {status, body} = await readAdminJson(href, signal, ADMIN_READ_STATUS, "ANNOUNCEMENTS_UNAVAILABLE");
+  return (status === "denied" ? {status, code: "ACCESS_DENIED"} : body) as unknown as T;
 }
 
 export const announcementTransport = {
-  list: (query: AnnunciUrl, signal: AbortSignal) => read<AnnouncementListResult>("/api" + query.href, signal),
-  detail: (id: string, signal: AbortSignal) => read<AnnouncementDetailResult>("/api/annunci/" + encodeURIComponent(id), signal),
+  list: (query: AnnunciUrl, signal: AbortSignal) => read<AnnouncementListResult>(adminListHref("/api/annunci", query.href), signal),
+  detail: (id: string, signal: AbortSignal) => read<AnnouncementDetailResult>(`/api/annunci/${encodeURIComponent(id)}`, signal),
 };

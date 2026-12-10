@@ -81,7 +81,7 @@ export default function TeamSponsorFields({profileId, items, onChange, showError
 										event.currentTarget.value = "";
 										if (file) update(item.id, {file});
 									}} />
-								<FieldDescription id={id + "-image-help"}>PNG, JPEG o WebP, massimo 5 MB.</FieldDescription>
+								<FieldDescription id={id + "-image-help"}>PNG, JPEG o WebP, fino a 5 MB e 40 megapixel.</FieldDescription>
 								<DraftImage file={item.file} url={profileId && item.imageId ? teamSponsorImageHref(profileId, item.imageId) : undefined} />
 								{item.file && item.imageId && <Button type="button" variant="outline" size="sm" className="self-start"
 									onClick={() => update(item.id, {file: null})}>Mantieni immagine attuale</Button>}

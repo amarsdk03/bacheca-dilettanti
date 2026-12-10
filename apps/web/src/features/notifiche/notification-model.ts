@@ -31,11 +31,22 @@ export interface NotificationPage {items: NotificationItem[]; nextCursor: Notifi
 export const NOTIFICATION_PAGE_SIZE = 20;
 export const NOTIFICATION_POLL_MS = 60_000;
 
+export function isNotificationId(value: unknown): value is string {
+	return typeof value === "string" && /^[1-9]\d{0,18}$/.test(value);
+}
+
+export function isNotificationTimestamp(value: unknown): value is string {
+	return typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value));
+}
+
 export function isNotificationCursor(value: unknown): value is NotificationCursor {
-	if (!value || typeof value !== "object") return false;
-	const cursor = value as NotificationCursor;
-	return typeof cursor.id === "string" && /^[1-9]\d{0,18}$/.test(cursor.id)
-		&& typeof cursor.date === "string" && /^\d{4}-\d{2}-\d{2}T/.test(cursor.date) && Number.isFinite(Date.parse(cursor.date));
+	if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+	const cursor = value as Partial<NotificationCursor>;
+	return isNotificationId(cursor.id) && isNotificationTimestamp(cursor.date);
+}
+
+export function isNotificationCount(value: unknown): value is number {
+	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 export function notificationBadge(count: number) {return count > 99 ? "99+" : String(count);}
 export function appendNotifications(current: NotificationItem[], incoming: NotificationItem[]) {

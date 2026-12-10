@@ -1,13 +1,13 @@
 "use client";
-import {useEffect, useState} from "react";
-import {useRouter} from "next/navigation";
+import {useState} from "react";
+import {useAdminResource} from "@/features/dashboard/client/use-admin-resource";
+import {ADMIN_DATA_STATUS} from "@/features/dashboard/client/read-json";
 import {ArrowLeft, ArrowRight, Check, Copy, RefreshCw} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Alert, AlertDescription} from "@/components/ui/alert";
 import {Field, FieldLabel} from "@/components/ui/field";
 import {Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select";
-import {record} from "@/features/annunci/validation";
-import type {CommunityFailure, CommunityKind, CommunityQuery, CommunityResult} from "../contracts";
+import type {CommunityFailure, CommunityKind, CommunityQuery} from "../contracts";
 
 export const communityDate = (v: string | null) => v ? new Intl.DateTimeFormat("it-IT", {dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Rome"}).format(new Date(v)) : "—";
 export function Choice({id, label, value, options, onChange, disabled}: {id: string; label: string; value: string; options: Record<string, string>; onChange(v: string): void; disabled?: boolean}) {
@@ -33,34 +33,9 @@ export function CopyCode({code}: {code: string}) {
   }}>{feedback === "Codice copiato" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button><span role="status" className="admin-note">{feedback}</span></div>;
 }
 
-/** Requests are cancelled and ignored on replacement; no data cache survives the page. */
-export function useCommunityRead<T>(kind: CommunityKind, query: CommunityQuery, parse: (v: unknown) => T, id?: string | null) {
-  const router = useRouter();
-  const [revision, setRevision] = useState(0);
-  const params = new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]));
-  const href = `/api/${kind === "reports" ? "segnalazioni" : "codici-invito"}${id ? "/" + encodeURIComponent(id) : ""}?${params}`;
-  const key = href + ":" + revision;
-  const [state, setState] = useState<{key: string; result: CommunityResult<T>} | null>(null);
-  useEffect(() => {
-    const restore = (event: PageTransitionEvent) => {if (event.persisted) setRevision(v => v + 1);};
-    window.addEventListener("pageshow", restore);
-    return () => window.removeEventListener("pageshow", restore);
-  }, []);
-  useEffect(() => {
-    if (id === null) return;
-    const abort = new AbortController();
-    void (async () => {
-      try {
-        const response = await fetch(href, {cache: "no-store", credentials: "same-origin", signal: abort.signal, headers: {Accept: "application/json"}});
-        if (abort.signal.aborted) return;
-        if (response.status === 403) {router.replace("/accesso"); return;}
-        const value: unknown = await response.json();
-        if (!record(value) || typeof value.status !== "string" || ({ok: 200, invalid: 400, denied: 403, not_found: 404, conflict: 409, unavailable: 503} as Record<string, number>)[value.status] !== response.status) throw new Error();
-        const result: CommunityResult<T> = value.status === "ok" ? {status: "ok", data: parse(value.data)} : {status: value.status as CommunityFailure["status"], ...(typeof value.correlationId === "string" ? {correlationId: value.correlationId} : {})};
-        if (!abort.signal.aborted) setState({key, result});
-      } catch {if (!abort.signal.aborted) setState({key, result: {status: "unavailable"}});}
-    })();
-    return () => abort.abort();
-  }, [href, key, id, parse, router]);
-  return {pending: id !== null && state?.key !== key, result: state?.key === key ? state.result : null, refresh: () => setRevision(v => v + 1)};
+export function useCommunityRead<T>(kind: CommunityKind, query: CommunityQuery, parse: (value: unknown) => T, id?: string | null) {
+  const params = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)]));
+  const route = kind === "reports" ? "/api/segnalazioni" : "/api/codici-invito";
+  const href = id === null ? null : id ? `${route}/${encodeURIComponent(id)}?${params}` as const : `${route}?${params}` as const;
+  return useAdminResource(href, parse, ADMIN_DATA_STATUS);
 }

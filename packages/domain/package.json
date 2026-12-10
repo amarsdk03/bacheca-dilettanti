@@ -1,0 +1,10 @@
+{
+  "name": "@bacheca/domain",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./profiles": "./src/profiles/index.ts",
+    "./interests": "./src/interests.ts"
+  }
+}

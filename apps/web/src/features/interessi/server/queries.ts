@@ -1,3 +1,4 @@
+import {logFailure} from "@/server/diagnostics";
 import {isSuspendedProfile, availableAnnouncementTypes} from "@/features/category-availability";
 import "server-only";
 import {loadContactDefaults} from "@/features/pubblica-annuncio/server/contact-defaults";
@@ -104,8 +105,8 @@ export async function getInterestContext(target: InterestTarget): Promise<Intere
 		const defaults = await loadContactDefaults(client);
 		const options = profiles.map(option => ({...option, contacts: defaults[option.type], label: PROFILE_OPTIONS.find(profile => profile.value === option.type)!.label, isPrimary: option.type === profile.tipologia_principale}));
 		return options.length ? {status: "ready", profiles: options} : {status: "profile-required"};
-	} catch (error) {
-		console.error("[interests] Context lookup failed", {cause: error instanceof Error ? error.message : "unknown"});
+	} catch {
+		logFailure("interests", "CONTEXT_LOOKUP_FAILED");
 		return {status: "error"};
 	}
 }

@@ -1,3 +1,4 @@
+import {logFailure} from "@/server/diagnostics";
 import "server-only";
 
 import {AUTH_EMAIL_FLOW_METADATA_KEY, type AuthEmailFlow,} from "@/features/auth/email-flow";
@@ -18,12 +19,12 @@ export async function getRegistrationEmailIdentity(
 	});
 
 	if (error) {
-		console.error("[registration-recovery] Email identity lookup failed", {code: error.code});
+		logFailure("registration-recovery", "EMAIL_IDENTITY_LOOKUP_FAILED");
 		throw new Error("REGISTRATION_EMAIL_LOOKUP_FAILED");
 	}
 
 	if (!Array.isArray(data) || data.length !== 1) {
-		console.error("[registration-recovery] Email identity lookup returned an invalid row count");
+		logFailure("registration-recovery", "EMAIL_IDENTITY_LOOKUP_RETURNED_AN_INVALID_ROW_COUNT");
 		throw new Error("REGISTRATION_EMAIL_LOOKUP_INVALID_RESPONSE");
 	}
 
@@ -41,7 +42,7 @@ export async function getRegistrationEmailIdentity(
 		return {status: identity.identity_status, authUserId: identity.auth_user_uuid};
 	}
 
-	console.error("[registration-recovery] Email identity lookup returned an invalid payload");
+	logFailure("registration-recovery", "EMAIL_IDENTITY_LOOKUP_RETURNED_AN_INVALID_PAYLOAD");
 	throw new Error("REGISTRATION_EMAIL_LOOKUP_INVALID_RESPONSE");
 }
 
@@ -50,7 +51,7 @@ export async function setAuthEmailFlow(authUserId: string, flow: AuthEmailFlow) 
 	const {data, error: readError} = await admin.auth.admin.getUserById(authUserId);
 
 	if (readError || !data.user) {
-		console.error("[auth-email] Could not read Auth user metadata", {code: readError?.code});
+		logFailure("auth-email", "COULD_NOT_READ_AUTH_USER_METADATA");
 		throw new Error("AUTH_EMAIL_METADATA_READ_FAILED");
 	}
 
@@ -64,7 +65,7 @@ export async function setAuthEmailFlow(authUserId: string, flow: AuthEmailFlow) 
 	});
 
 	if (updateError) {
-		console.error("[auth-email] Could not update Auth user metadata", {code: updateError.code});
+		logFailure("auth-email", "COULD_NOT_UPDATE_AUTH_USER_METADATA");
 		throw new Error("AUTH_EMAIL_METADATA_UPDATE_FAILED");
 	}
 }

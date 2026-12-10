@@ -6,11 +6,13 @@ import {loadSitemapAnnouncements, loadSitemapProfiles} from "@/server/sitemap-da
 
 export const dynamic = "force-dynamic";
 
-// Funzione helper per escapare i query parameter
 function buildUrl(basePath: string, params: Record<string, string>): string {
-	const searchParams = new URLSearchParams(params);
-	// Sostituisce gli Ampersand '&' with '&amp;' per evitare errori di validazione XML
-	return `${basePath}?${searchParams.toString().replace(/&/g, '&amp;')}`;
+	// Il generatore sitemap di Next interpola <loc> senza applicare escaping XML.
+	return `${basePath}?${new URLSearchParams(params).toString().replaceAll("&", "&amp;")}`;
+}
+
+function validDate(value: string | null) {
+	return value && Number.isFinite(Date.parse(value)) ? value : null;
 }
 
 const STATIC_PAGES: Array<{
@@ -52,13 +54,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 		})),
 		...profiles.map((profile) => ({
 			url: getSiteUrl(buildUrl("/dettagli-profilo", {id: profile.id, type: profile.type})),
-			...(profile.updatedAt ? {lastModified: profile.updatedAt} : {}),
+			lastModified: validDate(profile.updatedAt) ?? undefined,
 			changeFrequency: "weekly" as const,
 			priority: 0.7,
 		})),
 		...announcements.map((announcement) => ({
 			url: getSiteUrl(buildUrl("/dettagli-annuncio", {id: announcement.id})),
-			...(announcement.createdAt ? {lastModified: announcement.createdAt} : {}),
+			lastModified: validDate(announcement.createdAt) ?? undefined,
 			changeFrequency: "weekly" as const,
 			priority: 0.7,
 		})),

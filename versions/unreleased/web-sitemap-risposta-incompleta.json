@@ -1,0 +1,1 @@
+{"id":"web-sitemap-risposta-incompleta","category":"Indicizzazione","type":"correzione","scope":"backend","text":"La sitemap segnala l’indisponibilità dei dati quando una lettura fallisce e conserva gli URL con date facoltative mancanti."}

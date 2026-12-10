@@ -1,3 +1,4 @@
+import {cache} from "react";
 import {publicContactProjection} from "@bacheca/announcements/features/annunci/public-contact-text";
 import {loadTeamSponsors} from "@/features/profilo/server/team-sponsors";
 import {teamSponsorImageHref} from "@/features/profilo/team-sponsors";
@@ -388,8 +389,8 @@ function splitProfileFields(type: ProfileType, fields: ProfileDetailField[]) {
 	};
 }
 
-export async function getProfileDetail(id: string, type: ProfileType): Promise<ProfileDetailResult> {
-	if (isSuspendedProfile(type)) return {status: "not-found"};
+const loadProfileDetailBase = cache(async (id: string, type: ProfileType) => {
+	if (isSuspendedProfile(type)) return {status: "not-found" as const};
 	try {
 		const supabase = createAdminClient();
 		// This client bypasses owner-only RLS. Every select below is an explicit
@@ -416,17 +417,13 @@ export async function getProfileDetail(id: string, type: ProfileType): Promise<P
 			.eq("sottoprofilo", type)
 			.in("piattaforma", PROFILE_SOCIAL_PLATFORMS);
 		const contentPromise = loadProfileContent(supabase, id, type);
-		const announcementsPromise = loadPublicProfileAnnouncements(supabase, id, type);
 		const profileImagesPromise = loadProfileImageUrlMap(supabase, [id]);
-		const followerCountPromise = type === "giocatore" ? Promise.resolve(null) : loadProfileFollowerCount(supabase, id, type);
-		const [baseResult, locationsResult, socialLinksResult, contentResult, announcementsResult, profileImages, followerCount] = await Promise.all([
+		const [baseResult, locationsResult, socialLinksResult, contentResult, profileImages] = await Promise.all([
 			baseProfilePromise,
 			locationsPromise,
 			socialLinksPromise,
 			contentPromise,
-			announcementsPromise,
 			profileImagesPromise,
-			followerCountPromise,
 		]);
 
 		if (baseResult.error || locationsResult.error || socialLinksResult.error || contentResult.status === "error") {
@@ -436,39 +433,86 @@ export async function getProfileDetail(id: string, type: ProfileType): Promise<P
 				socialLinksCode: socialLinksResult.error?.code,
 				contentCode: contentResult.status === "error" ? contentResult.code : undefined,
 			});
-			return {status: "error"};
+			return {status: "error" as const};
 		}
 
 		if (!baseResult.data || stateForProfile(baseResult.data.profile_type_state, type).hidden || contentResult.status === "not-found") {
-			return {status: "not-found"};
+			return {status: "not-found" as const};
 		}
-		if (type === "servizi-consulenze" && locationsResult.data?.length === 0) return {status: "not-found"};
+		if (type === "servizi-consulenze" && locationsResult.data?.length === 0) return {status: "not-found" as const};
 
-		const [[similarResult], sponsorList] = await Promise.all([
+		const {content} = contentResult;
+		if (type === "giocatore" && !content.player) return {status: "error" as const};
+		const typeLabel = profileTypeLabel(type);
+		const state = stateForProfile(baseResult.data.profile_type_state, type);
+		return {
+			status: "ok" as const,
+			supabase,
+			content,
+			locations: publicLocations(locationsResult.data ?? [], content.childId),
+			splitFields: splitProfileFields(type, content.fields),
+			common: {
+				anonymousName: content.anonymousName === true,
+				id: baseResult.data.uuid,
+				title: content.title ?? `Profilo ${typeLabel.toLocaleLowerCase("it-IT")}`,
+				imageUrl: resolvedProfileImageUrl(profileImages, id, type, cleanText(baseResult.data.link_foto_profilo)),
+				emailConfirmed: Boolean(baseResult.data.confermato_il),
+				officialVerified: state.verified,
+				primary: baseResult.data.tipologia_principale === type,
+				availabilityLabel: availabilityLabel(content.availability),
+				socialLinks: publicSocialLinks(socialLinksResult.data ?? []),
+			},
+		};
+	} catch (error) {
+		logProfileDetailError(error);
+		return {status: "error" as const};
+	}
+});
+
+function logProfileDetailError(error: unknown) {
+	console.error("[dettagli-profilo] Profile lookup unavailable", {
+		message: error instanceof Error ? error.message : "Unknown error",
+	});
+}
+
+export async function getProfileDetailMetadata(id: string, type: ProfileType) {
+	const base = await loadProfileDetailBase(id, type);
+	if (base.status !== "ok") return {status: base.status};
+	const {common: {title, imageUrl}, locations, content, splitFields} = base;
+	const profile = type === "giocatore"
+		? {type, title, imageUrl, locations, player: {presentation: content.player?.presentation ?? null}}
+		: {type, title, imageUrl, locations, ...splitFields};
+	return {status: "ok" as const, profile: publicContactProjection(profile)};
+}
+
+export async function getProfileDetail(id: string, type: ProfileType): Promise<ProfileDetailResult> {
+	try {
+		const base = await loadProfileDetailBase(id, type);
+		if (base.status !== "ok") return {status: base.status};
+		const {supabase, content, locations, splitFields} = base;
+		const rawExperiences = type === "giocatore"
+			? content.player?.career ?? []
+			: [...(content.experiences ?? []), ...(content.qualifications ?? [])];
+		const linkedTeams = loadPublicTeamProfiles(
+			supabase, rawExperiences.flatMap(({teamProfileId}) => teamProfileId ? [teamProfileId] : []),
+		).catch(error => {
+			console.error("[dettagli-profilo] Linked team lookup failed", {
+				cause: error instanceof Error ? error.name : "unknown",
+			});
+			return [];
+		});
+		const [announcementsResult, followerCount, [similarResult], sponsorList, teams] = await Promise.all([
+			loadPublicProfileAnnouncements(supabase, id, type),
+			type === "giocatore" ? null : loadProfileFollowerCount(supabase, id, type),
 			Promise.allSettled([loadRecentSimilarProfiles(supabase, id, type)]),
 			type === "squadra" ? loadTeamSponsors(supabase, id) : null,
+			linkedTeams,
 		]);
 		const similarProfiles = similarResult.status === "fulfilled" ? similarResult.value : [];
 		if (similarResult.status === "rejected") {
 			console.error("[dettagli-profilo] Similar profiles unavailable");
 		}
-
-		const {content} = contentResult;
-		const rawExperiences = type === "giocatore"
-			? content.player?.career ?? []
-			: [...(content.experiences ?? []), ...(content.qualifications ?? [])];
-		let teamProfiles = new Map<string, Awaited<ReturnType<typeof loadPublicTeamProfiles>>[number]>();
-		try {
-			const teams = await loadPublicTeamProfiles(
-				supabase,
-				rawExperiences.flatMap(({teamProfileId}) => teamProfileId ? [teamProfileId] : []),
-			);
-			teamProfiles = new Map(teams.map((team) => [team.profileId, team]));
-		} catch (error) {
-			console.error("[dettagli-profilo] Linked team lookup failed", {
-				cause: error instanceof Error ? error.name : "unknown",
-			});
-		}
+		const teamProfiles = new Map(teams.map(team => [team.profileId, team]));
 		const enrichedExperiences = rawExperiences.map((experience, index) => {
    const candidate = experience.teamProfileId ? teamProfiles.get(experience.teamProfileId) ?? null : null;
    const detached = Boolean(experience.teamSubprofileId && (!candidate || experience.teamSubprofileId !== candidate.subprofileId));
@@ -483,19 +527,8 @@ export async function getProfileDetail(id: string, type: ProfileType): Promise<P
     linkedTeam: team,
    };
   });
-		const typeLabel = profileTypeLabel(type);
-		const locations = publicLocations(locationsResult.data ?? [], content.childId);
-		const splitFields = splitProfileFields(type, content.fields);
 		const common = {
-			anonymousName: content.anonymousName === true,
-			id: baseResult.data.uuid,
-			title: content.title ?? `Profilo ${typeLabel.toLocaleLowerCase("it-IT")}`,
-			imageUrl: resolvedProfileImageUrl(profileImages, id, type, cleanText(baseResult.data.link_foto_profilo)),
-			emailConfirmed: Boolean(baseResult.data.confermato_il),
-			officialVerified: stateForProfile(baseResult.data.profile_type_state, type).verified,
-			primary: baseResult.data.tipologia_principale === type,
-			availabilityLabel: availabilityLabel(content.availability),
-			socialLinks: publicSocialLinks(socialLinksResult.data ?? []),
+			...base.common,
 			announcements: announcementsResult.announcements,
 			announcementsUnavailable: announcementsResult.unavailable,
 			announcementCount: announcementsResult.announcementCount,
@@ -522,9 +555,7 @@ export async function getProfileDetail(id: string, type: ProfileType): Promise<P
 			...(type === "squadra" ? {sponsors} : {})};
 		return {status: "ok", profile: publicContactProjection(profile)};
 	} catch (error) {
-		console.error("[dettagli-profilo] Profile lookup unavailable", {
-			message: error instanceof Error ? error.message : "Unknown error",
-		});
+		logProfileDetailError(error);
 		return {status: "error"};
 	}
 }

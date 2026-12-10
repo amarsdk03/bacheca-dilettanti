@@ -9,6 +9,6 @@ export function createAdminAuthService() {
     createSession: createCookieSession,
     auditFor: createAdminAuditService,
     clearFallback: clearAdminCookies,
-    log: (code, correlationId) => console.error("[admin-auth]", { code, correlationId }),
+    log: (code, correlationId) => console.error({ operation: "admin.auth", outcome: "failed", code, correlationId }),
   });
 }

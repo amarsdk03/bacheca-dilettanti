@@ -1,0 +1,52 @@
+{
+  "source": {
+    "archiveSha256": "179631f1983eaa1d41016ab2aa0d7ce8b2f60f381d9ca929ec3ab91bef027451",
+    "capturedUtc": "2026-11-16T19:40:40.5466727Z",
+    "postgres": "17.6",
+    "pgRestore": "17.11",
+    "recordedVersions": [
+      "20260823154343",
+      "20260823154731",
+      "20260823162929",
+      "20260824195350",
+      "20260824195359",
+      "20260907152850",
+      "20260907154436",
+      "20261026215511",
+      "20261026220629",
+      "20261026221418",
+      "20261026222201",
+      "20261027104542"
+    ],
+    "extensionsObserved": [
+      "pg_cron",
+      "hypopg",
+      "index_advisor",
+      "pg_stat_statements",
+      "pgcrypto",
+      "supabase_vault",
+      "uuid-ossp"
+    ],
+    "extensionVersions": "Unavailable from schema-only TOC",
+    "structuralCut": "20261116194901"
+  },
+  "target": "20261206195447",
+  "artifacts": {
+    "application.sql": "2045b75cfab94909c7f7cf3b4a13953c971efd2d576d27a3d101f9711e44f992",
+    "platform.sql": "01ec441ce7031b3441ac97eefe3418939d8c8074241545623acd058c8f24c840",
+    "roles.sql": "221131890c281897f7d392a593f546e2b6b7715064e8704a1e4e7ee3d4a73481"
+  },
+  "migrations": {
+    "20261127200822_suspend_web_categories.sql": "83e8884b0d0ce3ebd6ec0fb757f925cccdf7c4136c809be59c96990e2dd5994f",
+    "20261128004749_registration_profile_reminders.sql": "f797f6f16acdd16a9452eade840b7c6b8a6690f727cf5ada134c1935f3470980",
+    "20261128125412_private_publication_contacts.sql": "ecb1b4f4254f60a053af0c2fbddca29d44f029a9c540e3b4e7f1dfeac9dccefd",
+    "20261129113950_interest_message_and_history.sql": "94d08e3fe2ad430446c00c0865fdc3ea5e9d25efe9eb95d258c65404627ee0f1",
+    "20261129130216_team_sponsors.sql": "d6a2acf3a7b61e7ba420c2e563a24d6d94a12e19ca46a6e792c65728cfd05c86",
+    "20261130233759_interest_moderation.sql": "673cb4e620fa428d7cacf1c43637ccda834db927127ee4ce3ebe3f64d6513a68",
+    "20261204182637_media_integrity.sql": "c99230d500fb9a406dbf0645ad12e3654eadbebe76b41bf7111b1f1e2768f4f9",
+    "20261205105546_abuse_quotas.sql": "25316dad54b285e4ea54e31f83eb3cf07cf0ea2fce070804b0f1d4b673c37d30",
+    "20261205125951_staff_publication_catalog.sql": "4c2f3e1a2c05c8492392dc8cd88348f87fb7449ca69f957a3414ce0afd9ffbda",
+    "20261206123100_announcement_directory.sql": "2e289306c799c111ef80cdb6311e81891da3072d9b5d5bc563f270041c25bed4",
+    "20261206195447_profile_directory.sql": "2feaa3e89d28544721cb92cb7fae7e00dcaae14f3beccde64114d1b172de3863"
+  }
+}

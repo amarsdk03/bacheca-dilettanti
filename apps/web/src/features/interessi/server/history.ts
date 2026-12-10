@@ -1,6 +1,7 @@
 "use server";
 
 import "server-only";
+import {readInterestHistory} from "@bacheca/backend/interest-reads";
 import {publicContactText} from "@bacheca/announcements/features/annunci/public-contact-text";
 import {loadPublicAnnouncementsByIds} from "@/features/annunci/server/queries";
 import {getAuthenticatedViewer} from "@/features/auth/server/queries";
@@ -44,16 +45,8 @@ export async function loadInterestHistory(
 		const account = await getAuthenticatedViewer();
 		if (!account?.utenteId || !account.registeredAt) return {status: "unavailable"};
 		const client = await createClient();
-		const {data, error} = await client.rpc("my_interest_history", {
-			p_direction: direction,
-			p_cursor_date: cursor?.date ?? null,
-			p_cursor_id: cursor?.id ?? null,
-		});
-		if (error || !data || typeof data !== "object" || Array.isArray(data) || !Array.isArray(data.items)
-			|| data.items.length > 20 || (data.nextCursor !== null && !isInterestHistoryCursor(data.nextCursor))) {
-			return {status: "unavailable"};
-		}
-		return {status: "success", page: await withPublicLabels(data as unknown as InterestHistoryPage)};
+		const page = await readInterestHistory(client, direction, cursor);
+		return page ? {status: "success", page: await withPublicLabels(page)} : {status: "unavailable"};
 	} catch {
 		return {status: "unavailable"};
 	}

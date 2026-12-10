@@ -3,6 +3,7 @@
 import {useDisabledFieldset} from "../../components/ui/disabled-fieldset";
 import {useEffect, useMemo, useState} from "react";
 import {LoaderCircleIcon} from "lucide-react";
+import validateLookup from "../../../../../../../contracts/http/generated/web-team-lookup";
 
 import {Avatar, AvatarFallback, AvatarImage} from "../../components/ui/avatar";
 import {
@@ -77,8 +78,9 @@ export default function TeamProfileComboboxField({
 					cache: "no-store",
 				});
 				if (!response.ok) throw new Error("team_lookup_failed");
-				const payload = await response.json() as {items?: PublicTeamProfile[]};
-				setResult({query, items: Array.isArray(payload.items) ? payload.items : [], failed: false});
+				const payload: unknown = await response.json();
+				if (!validateLookup(payload)) throw new Error("team_lookup_failed");
+				setResult({query, items: payload.items, failed: false});
 			} catch {
 				if (!controller.signal.aborted) {
 					setResult({query, items: [], failed: true});

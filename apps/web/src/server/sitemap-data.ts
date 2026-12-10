@@ -60,7 +60,7 @@ export async function loadSitemapProfiles(): Promise<SitemapProfileEntry[]> {
 			.range(start, start + BATCH_SIZE - 1);
 		if (error) {
 			console.error("[sitemap] Profile lookup failed", {code: error.code});
-			return entries;
+			throw new Error("SITEMAP_PROFILES_UNAVAILABLE");
 		}
 
 		for (const row of data ?? []) {
@@ -93,7 +93,7 @@ export async function loadSitemapAnnouncements(): Promise<SitemapAnnouncementEnt
 			.range(start, start + BATCH_SIZE - 1);
 		if (error) {
 			console.error("[sitemap] Announcement lookup failed", {code: error.code});
-			return entries;
+			throw new Error("SITEMAP_ANNOUNCEMENTS_UNAVAILABLE");
 		}
 		entries.push(...(data ?? []).map((row) => ({id: row.uuid, createdAt: row.creato_il})));
 		if ((data?.length ?? 0) < BATCH_SIZE) break;

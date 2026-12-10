@@ -4,7 +4,7 @@ import {isSuspendedProfile, availableAnnouncementTypes, suspensionMessage} from 
 import "server-only";
 
 import {revalidatePath} from "next/cache";
-import {randomUUID} from "node:crypto";
+import {changeProfileImage, cleanupProfileImages} from "./profile-image-mutations";
 
 import {getAuthenticatedViewer} from "@/features/auth/server/queries";
 import {
@@ -22,10 +22,6 @@ import {
 } from "@/features/profilo/profile-model";
 import {
 	isProfileImageScope,
-	PROFILE_IMAGE_FALLBACK_LINK,
-	profileImageHref,
-	PROFILE_IMAGE_MEDIA_FORMAT,
-	PROFILE_IMAGES_BUCKET,
 	type ProfileImageScope,
 } from "@/features/profilo/profile-image";
 import {optimizeProfileImage} from "@/features/profilo/server/profile-image-processing";
@@ -38,6 +34,7 @@ import {parseProfileEditorPayload, RegistrationPayloadError,} from "@/features/r
 import {createAdminClient} from "@/lib/supabase/admin";
 import {createClient} from "@/lib/supabase/server";
 import type {Json} from "@/server/supabase";
+import {validAnnouncementKey} from "@bacheca/announcements/features/pubblica-annuncio/server/media-validation";
 import {removeUnreferencedAnnouncementImages} from "@/features/pubblica-annuncio/server/image-cleanup";
 import {parseTeamSponsorSave} from "@/features/profilo/team-sponsors";
 import {cleanupTeamSponsorImages, verifyTeamSponsorImages} from "@/features/profilo/server/team-sponsors";
@@ -92,28 +89,12 @@ async function assertActiveImageScope(
 	return Boolean(data);
 }
 
-function imageMetadataQuery(
-	admin: ReturnType<typeof createAdminClient>,
-	profileId: string,
-	scope: ProfileImageScope,
-) {
-	let query = admin
-		.from("media_profilo")
-		.select("id, link_media, storage_path")
-		.eq("uuid_profilo", profileId)
-		.eq("formato_media", PROFILE_IMAGE_MEDIA_FORMAT);
-	query = scope === "main"
-		? query.is("sottoprofilo", null)
-		: query.eq("sottoprofilo", scope);
-	return query.maybeSingle();
-}
-
 function imageErrorMessage(error: unknown) {
 	if (error instanceof Error && error.message === "PROFILE_IMAGE_TOO_LARGE") {
 		return "L’immagine ottimizzata supera il limite consentito. Scegli una foto diversa.";
 	}
 	if (error instanceof Error && error.message === "INVALID_PROFILE_IMAGE") {
-		return "Seleziona un’immagine JPEG, PNG o WebP valida di massimo 5 MB.";
+		return "Seleziona un’immagine JPEG, PNG o WebP valida fino a 5 MB e 40 megapixel.";
 	}
 	return "Non è stato possibile aggiornare la foto. Riprova.";
 }
@@ -180,7 +161,6 @@ export async function saveProfileImage(
 		return {status: "error", message: "Seleziona una foto da caricare."};
 	}
 
-	let uploadedPath: string | null = null;
 	try {
 		const owned = await ownedBaseProfile();
 		if (!owned) return {status: "error", message: "La sessione non è più valida. Accedi di nuovo."};
@@ -190,76 +170,10 @@ export async function saveProfileImage(
 		}
 
 		const bytes = await optimizeProfileImage(file);
-		const previousResult = await imageMetadataQuery(admin, profile.uuid, rawScope);
-		if (previousResult.error) throw previousResult.error;
-		const previous = previousResult.data;
-		const scopePath = rawScope === "main" ? "principale" : rawScope;
-		const revision = randomUUID();
-		uploadedPath = `${profile.uuid}/${scopePath}/${revision}.webp`;
-		const bucket = admin.storage.from(PROFILE_IMAGES_BUCKET);
-		const {error: uploadError} = await bucket.upload(uploadedPath, bytes, {
-			contentType: "image/webp",
-			cacheControl: "0",
-			upsert: false,
-		});
-		if (uploadError) throw uploadError;
-		const imageUrl = profileImageHref(profile.uuid, rawScope, revision);
-
-		let metadataError: {message: string} | null = null;
-		let insertedMetadataId: number | null = null;
-		if (previous) {
-			const {error} = await admin
-				.from("media_profilo")
-				.update({link_media: imageUrl, storage_path: uploadedPath})
-				.eq("id", previous.id);
-			metadataError = error;
-		} else {
-			const {data, error} = await admin
-				.from("media_profilo")
-				.insert({
-					uuid_profilo: profile.uuid,
-					formato_media: PROFILE_IMAGE_MEDIA_FORMAT,
-					sottoprofilo: rawScope === "main" ? null : rawScope,
-					link_media: imageUrl,
-					storage_path: uploadedPath,
-				})
-				.select("id")
-				.single();
-			metadataError = error;
-			insertedMetadataId = data?.id ?? null;
-		}
-		if (metadataError) throw metadataError;
-
-		if (rawScope === "main") {
-			const {error: profileError} = await admin
-				.from("profilo")
-				.update({link_foto_profilo: imageUrl})
-				.eq("uuid", profile.uuid);
-			if (profileError) {
-				if (previous) {
-					await admin.from("media_profilo").update({
-						link_media: previous.link_media,
-						storage_path: previous.storage_path,
-					}).eq("id", previous.id);
-				} else if (insertedMetadataId !== null) {
-					await admin.from("media_profilo").delete().eq("id", insertedMetadataId);
-				}
-				throw profileError;
-			}
-		}
-
-		if (previous?.storage_path && previous.storage_path !== uploadedPath) {
-			const {error: cleanupError} = await bucket.remove([previous.storage_path]);
-			if (cleanupError) console.error("[profile-images] Previous image cleanup failed", {message: cleanupError.message});
-		}
-		uploadedPath = null;
+		const imageUrl = await changeProfileImage(admin, owned.account.authUserId, profile.uuid, rawScope, bytes);
 		revalidateProfileImages();
 		return {status: "success", message: "La foto profilo è stata aggiornata.", imageUrl};
 	} catch (error) {
-		if (uploadedPath) {
-			const {error: cleanupError} = await createAdminClient().storage.from(PROFILE_IMAGES_BUCKET).remove([uploadedPath]);
-			if (cleanupError) console.error("[profile-images] Failed upload cleanup failed", {message: cleanupError.message});
-		}
 		console.error("[profile-images] Upload failed", {cause: error instanceof Error ? error.message : "unknown"});
 		return {status: "error", message: imageErrorMessage(error)};
 	}
@@ -281,38 +195,7 @@ export async function removeProfileImage(
 			return {status: "error", message: "Il sottoprofilo selezionato non è più disponibile."};
 		}
 
-		const previousResult = await imageMetadataQuery(admin, profile.uuid, rawScope);
-		if (previousResult.error) throw previousResult.error;
-		const previous = previousResult.data;
-		if (rawScope === "main") {
-			const {error} = await admin.from("profilo").update({link_foto_profilo: null}).eq("uuid", profile.uuid);
-			if (error) throw error;
-			if (previous) {
-				const {error: deleteError} = await admin.from("media_profilo").delete().eq("id", previous.id);
-				if (deleteError) {
-					await admin.from("profilo").update({link_foto_profilo: profile.link_foto_profilo}).eq("uuid", profile.uuid);
-					throw deleteError;
-				}
-			}
-		} else if (previous) {
-			const {error} = await admin.from("media_profilo")
-				.update({link_media: PROFILE_IMAGE_FALLBACK_LINK, storage_path: null})
-				.eq("id", previous.id);
-			if (error) throw error;
-		} else {
-			const {error} = await admin.from("media_profilo").insert({
-				uuid_profilo: profile.uuid,
-				formato_media: PROFILE_IMAGE_MEDIA_FORMAT,
-				sottoprofilo: rawScope,
-				link_media: PROFILE_IMAGE_FALLBACK_LINK,
-			});
-			if (error) throw error;
-		}
-		if (previous?.storage_path) {
-			const {error} = await admin.storage.from(PROFILE_IMAGES_BUCKET).remove([previous.storage_path]);
-			if (error) console.error("[profile-images] Removed image cleanup failed", {message: error.message});
-		}
-
+		await changeProfileImage(admin, owned.account.authUserId, profile.uuid, rawScope, null);
 		revalidateProfileImages();
 		return {
 			status: "success",
@@ -485,25 +368,14 @@ export async function removeProfile(
 
 	try {
 		const {admin, account, profile} = owned;
-		const imageResult = await imageMetadataQuery(admin, profile.uuid, profileType);
-		if (imageResult.error) throw imageResult.error;
-		const {error} = await admin.rpc("delete_owned_subprofile", {
-			p_user_id: account.authUserId,
-			p_profile_type: profileType,
+		const {error} = await admin.rpc("delete_subprofile_with_image_v1", {
+			p_auth: account.authUserId, p_profile: profile.uuid, p_scope: profileType,
 		});
 		if (error) {
 			console.error("[profile-dashboard] Profile removal failed", {code: error.code});
 			return {status: "error", message: profileRpcErrorMessage(error.message)};
 		}
-		if (imageResult.data) {
-			const {error: metadataError} = await admin.from("media_profilo").delete().eq("id", imageResult.data.id);
-			if (metadataError) {
-				console.error("[profile-images] Removed subprofile metadata cleanup failed", {code: metadataError.code});
-			} else if (imageResult.data.storage_path) {
-				const {error: storageError} = await admin.storage.from(PROFILE_IMAGES_BUCKET).remove([imageResult.data.storage_path]);
-				if (storageError) console.error("[profile-images] Removed subprofile storage cleanup failed", {message: storageError.message});
-			}
-		}
+		await cleanupProfileImages(admin);
 		if (profileType === "squadra") await cleanupTeamSponsorImages(admin);
 	} catch (error) {
 		console.error("[profile-dashboard] Profile removal request failed", {
@@ -620,17 +492,23 @@ export async function removeAnnouncement(
 	if (!userId) {
 		return {status: "error", message: "La sessione non è più valida. Accedi di nuovo."};
 	}
-	void userId;
 
 	const supabase = await createClient();
 	const {data: mediaRows, error: mediaError} = await supabase
 		.from("media_annuncio")
-		.select("link_media")
+		.select("link_media, formato_media")
 		.eq("uuid_annuncio", announcementId);
 	if (mediaError) {
 		console.error("[profile-dashboard] Announcement media lookup failed", {code: mediaError.code});
 	}
-	const imagePaths = (mediaRows ?? []).map(({link_media}) => link_media).filter(Boolean);
+	const imagePaths: string[] = [];
+	for (const {link_media, formato_media} of mediaRows ?? []) {
+		if (!link_media || !formato_media || !validAnnouncementKey(link_media, formato_media)) continue;
+		const binding = await createAdminClient().rpc("announcement_image_bound_v1", {
+			p_id: announcementId, p_path: link_media, p_mime: formato_media,
+		});
+		if (!binding.error && binding.data === true) imagePaths.push(link_media);
+	}
 	const {data, error} = await supabase
 		.from("annuncio")
 		.delete()

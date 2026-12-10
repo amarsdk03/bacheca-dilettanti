@@ -1,5 +1,7 @@
 # 12 — Pulizia, dipendenze e strumenti di verifica
 
+L’inventario corrente e gli esiti delle rimozioni sono nella [scheda B27](../v2.0/blocks/B27.md).
+
 ## 1. Obiettivo e ambito
 
 Individuare entry point legacy senza riferimenti, TODO visibili, file temporanei, problemi di allineamento dipendenze e limiti degli strumenti locali. Audit statico del commit `5f76766d21ac7e4ea7e8f71ab39fbfbabb14901d`; nessun file applicativo modificato.

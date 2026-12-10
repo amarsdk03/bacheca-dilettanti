@@ -1,3 +1,4 @@
+import {announcementKey} from "./helpers/media-fixtures.mjs";
 import assert from "node:assert/strict";
 import {readFileSync, existsSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -23,6 +24,8 @@ function loader(stubs = {}) {
 		new Function("require", "module", "exports", outputText)((name) => {
 			if (name in stubs) return stubs[name];
 			if (name === "server-only") return {};
+			if (name.startsWith("@bacheca/ui/")) return load(require.resolve(name));
+			if (name.startsWith("@bacheca/backend/")) return load(require.resolve(name));
       if (name.startsWith("@bacheca/announcements/")) {
         const alias="@/"+name.slice("@bacheca/announcements/".length);
         if(Object.hasOwn(stubs,alias))return stubs[alias];
@@ -54,14 +57,14 @@ const authUser = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const followTarget = {kind: "profilo", id: targetId, profileType: "squadra"};
 const registered = {authUserId: authUser, utenteId: internalUser, registeredAt: "2026-09-01"};
 
-function actionFixture({account = registered, visible = true, failure = false} = {}) {
+function actionFixture({account = registered, visible = true, failure = false, followResult} = {}) {
 	const writes = [];
 	const revalidated = [];
 	const admin = {rpc(name, payload) {
 		writes.push({rpc: name, payload});
 		const error = failure ? {code: "42501", message: "Failure"} : payload.p_target === ownProfile ? {code: "P0001", message: "FOLLOW_SELF"}
 			: visible || !payload.p_followed ? null : {code: "P0001", message: "FOLLOW_PROFILE_UNAVAILABLE"};
-		return Promise.resolve({data: {active: payload.p_followed, sourceType: payload.p_followed ? payload.p_source_type : null}, error});
+		return Promise.resolve({data: followResult === undefined ? {active: payload.p_followed, sourceType: payload.p_followed ? payload.p_source_type : null} : followResult, error});
 	}, from(table) {
 		let operation = "read";
 		let payload;
@@ -157,7 +160,7 @@ test("saved items preserve saved-date order, ignore publication priority and omi
 
 test("dashboard reads every batch through the session and hydrates only the relevant public IDs", async () => {
 	const batches = [];
-	const rows = Array.from({length: 252}, (_, i) => ({uuid_annuncio: `ad-${i}`, salvato_il: "2026-09-19T10:00:00Z"}));
+	const rows = Array.from({length: 252}, (_, i) => ({uuid_annuncio: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, salvato_il: "2026-09-19T10:00:00Z"}));
 	const client = {from(table) {
 		const query = {
 			select() {return this;}, is() {return this;}, eq() {return this;}, order() {return this;},
@@ -339,23 +342,24 @@ test("author cannot clear an administrative hold, including one set after the ow
 });
 
 test("physical owner deletion cleans media only after an active row was actually deleted", async () => {
-  for(const outcome of ["active","trash","raced"]) {
+  for(const outcome of ["active","trash","raced","unbound"]) {
     let removed=0, excluded=false;
     const query={ select(){return this;}, in(){return this;},eq(){return this;},is(k,v){excluded=k==="eliminato_il"&&v===null;return this;},delete(){return this;},
-      async maybeSingle(){return {data:outcome==="active"?{uuid:targetId}:null,error:outcome==="raced"?{code:"42501",message:"ANNOUNCEMENT_TRASH_PROTECTED"}:null};} };
-    const session={from:table=>table==="media_annuncio"?{select(){return this;},eq:async()=>({data:[{link_media:"owner/image.webp"}],error:null})}:query};
+      async maybeSingle(){return {data:["active","unbound"].includes(outcome)?{uuid:targetId}:null,error:outcome==="raced"?{code:"42501",message:"ANNOUNCEMENT_TRASH_PROTECTED"}:null};} };
+    const session={from:table=>table==="media_annuncio"?{select(){return this;},eq:async()=>({data:[{link_media:announcementKey("image/webp"),formato_media:"image/webp"}],error:null})}:query};
     const actions=loader({"next/cache":{revalidatePath(){}},"@/features/auth/server/queries":{getAuthenticatedViewer:async()=>registered},
       "@/features/profilo/server/profile-image-processing":{},"@/features/registrati/server/registration":{},
       "@/lib/supabase/server":{createClient:async()=>session},
       "@/lib/supabase/admin":{createAdminClient:()=>({
+        rpc:async(name)=>{assert.equal(name,"announcement_image_bound_v1");return {data:outcome!=="unbound"};},
         from(table){
           assert.equal(table,"media_annuncio");
           return {select(){return this;},eq(){return this;},async limit(){return {data:[],error:null};}};
         },
-        storage:{from:()=>({async remove(paths){assert.deepEqual(paths,["owner/image.webp"]);removed++;return{error:null};}})},
+        storage:{from:()=>({async remove(paths){assert.deepEqual(paths,[announcementKey("image/webp")]);removed++;return{error:null};}})},
       })}
     })("apps/web/src/features/profilo/server/actions.ts");
-    assert.equal((await actions.removeAnnouncement(targetId)).status,outcome==="active"?"success":"error");
+    assert.equal((await actions.removeAnnouncement(targetId)).status,["active","unbound"].includes(outcome)?"success":"error");
     assert(excluded); assert.equal(removed,outcome==="active"?1:0);
   }
 });
@@ -495,4 +499,12 @@ test("follow lists resolve one current primary profile, fall back to visible sub
 	assert.equal((await loadPublicPrimaryProfiles([targetId]))[0].type, "squadra");
 	row.profilo_squadra[0].nascosto = true;
 	assert.deepEqual(await loadPublicPrimaryProfiles([targetId]), []);
+});
+
+test("a malformed follow outcome cannot reach the client or invalidate pages", async () => {
+	for (const followResult of [null, {active: true, sourceType: "invented"}, {active: false, sourceType: null}]) {
+		const fixture = actionFixture({followResult});
+		assert.equal((await fixture.actions.setProfileFollow(followTarget, true, "giocatore")).status, "error");
+		assert.deepEqual(fixture.revalidated, []);
+	}
 });

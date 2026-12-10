@@ -1,8 +1,10 @@
 "use server";
 
+import {logFailure, withDiagnostics} from "@/server/diagnostics";
 import "server-only";
 
 import {createHash, randomBytes} from "node:crypto";
+import {anonymousReportSource} from "./report-source";
 import {cookies} from "next/headers";
 
 import {
@@ -21,11 +23,15 @@ const REPORT_COOLDOWN_MESSAGE = "Hai già inviato una segnalazione meno di 24h f
 const GENERIC_REPORT_ERROR = "Non è stato possibile inviare la segnalazione. Riprova tra poco.";
 
 async function getAuthenticatedReporterId() {
+	// Read before Auth refresh can clear a stale session. A supplied session
+	// which fails verification must never be retried under the visitor cookie.
+	const hadSessionCookie = (await cookies()).getAll().some(({name}) => /^sb-.+-auth-token(?:\.\d+)?$/.test(name));
 	const sessionClient = await createClient();
 	const {data: claimsData, error: claimsError} = await sessionClient.auth.getClaims();
 	const subject = claimsData?.claims?.sub;
 
-	if (claimsError || typeof subject !== "string") return null;
+	if (!hadSessionCookie && (claimsError?.name === "AuthSessionMissingError" || (!claimsError && !claimsData))) return null;
+	if (claimsError || typeof subject !== "string") throw new Error("REPORT_SESSION_UNAVAILABLE");
 
 	const {data: {user}, error: userError} = await sessionClient.auth.getUser();
 	if (userError || !user || user.id !== subject || !user.email_confirmed_at) {
@@ -41,7 +47,7 @@ async function getAuthenticatedReporterId() {
 
 	if (reporterError || !reporter?.utente_uuid) {
 		if (reporterError) {
-			console.error("[reports] Reporter lookup failed", {code: reporterError.code});
+			logFailure("reports", "REPORTER_LOOKUP_FAILED");
 		}
 		throw new Error("MISSING_REPORTER_ACCOUNT");
 	}
@@ -72,6 +78,10 @@ export async function submitReport(
 	_previousState: ReportActionState,
 	formData: FormData,
 ): Promise<ReportActionState> {
+	return withDiagnostics(() => submitVerifiedReport(target, formData));
+}
+
+async function submitVerifiedReport(target: ReportTarget, formData: FormData): Promise<ReportActionState> {
 	if (!isReportTarget(target)) {
 		return {status: "error", message: "Il contenuto da segnalare non è valido."};
 	}
@@ -89,16 +99,14 @@ export async function submitReport(
 		const reporterUserId = await getAuthenticatedReporterId();
 		const anonymousKeyHash = reporterUserId ? null : await getAnonymousReporterHash();
 		const admin = createAdminClient();
-		const {data, error} = await admin.rpc("submit_segnalazione_v1", {
-			p_anonymous_key_hash: anonymousKeyHash,
-			p_reason: normalizedReason.reason,
-			p_reporter_user_uuid: reporterUserId,
-			p_target_kind: target.kind,
-			p_target_uuid: target.id,
-		});
+		const source = reporterUserId ? null : await anonymousReportSource();
+		const args = {p_reason: normalizedReason.reason, p_target_kind: target.kind, p_target_uuid: target.id};
+		const {data, error} = source && anonymousKeyHash
+			? await admin.rpc("submit_anonymous_report_v2", {...args, ...source, p_reason: normalizedReason.reason ?? "", p_anonymous_key_hash: anonymousKeyHash})
+			: await admin.rpc("submit_segnalazione_v1", {...args, p_anonymous_key_hash: anonymousKeyHash, p_reporter_user_uuid: reporterUserId});
 
 		if (error) {
-			console.error("[reports] Report RPC failed", {code: error.code});
+			logFailure("reports", "REPORT_RPC_FAILED");
 			return {status: "error", message: GENERIC_REPORT_ERROR};
 		}
 
@@ -109,7 +117,7 @@ export async function submitReport(
 		if (result?.status === "rate_limited") {
 			return {
 				status: "rate_limited",
-				message: REPORT_COOLDOWN_MESSAGE,
+				message: source ? "Hai raggiunto il limite per le segnalazioni." : REPORT_COOLDOWN_MESSAGE,
 				retryAt: result.retryAt,
 			};
 		}
@@ -118,10 +126,8 @@ export async function submitReport(
 		}
 
 		return {status: "error", message: GENERIC_REPORT_ERROR};
-	} catch (error) {
-		console.error("[reports] Report submission failed", {
-			name: error instanceof Error ? error.name : "UNKNOWN_ERROR",
-		});
+	} catch {
+		logFailure("reports", "REPORT_SUBMISSION_FAILED");
 		return {status: "error", message: GENERIC_REPORT_ERROR};
 	}
 }

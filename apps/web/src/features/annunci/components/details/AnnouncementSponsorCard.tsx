@@ -10,7 +10,7 @@ export default function AnnouncementSponsorCard({profileType}: {profileType: Pro
 		<CardHeader><CardTitle><ProfileSectionHeading className="text-xl lg:text-2xl" icon={MegaphoneIcon}>{profileType === "giocatore" ? "Ecosistema giocatore" : `Ecosistema ${label}`}</ProfileSectionHeading></CardTitle></CardHeader>
 		<CardContent className="flex flex-col items-center gap-4">
 			<p className="text-center text-sm font-semibold uppercase tracking-widest text-muted-foreground">Powered by</p>
-			<Image src="/banner-pubblicita/placeholder.png" width={384} height={108} alt="Spazio pubblicitario per sponsor" className="h-auto w-full max-w-md rounded-xl object-contain" />
+			<Image src="/banner-pubblicita/placeholder.png" sizes="(max-width: 480px) calc(100vw - 2rem), 448px" width={384} height={108} alt="Spazio pubblicitario per sponsor" className="h-auto w-full max-w-md rounded-xl object-contain" />
 		</CardContent>
 	</Card>;
 }

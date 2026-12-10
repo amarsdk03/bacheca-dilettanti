@@ -335,6 +335,16 @@ test("all nine announcement types publish through the current free RPC", async t
 			const key = "abababab-abab-4bab-8bab-abababababab";
 			await db.exec("set role authenticated");
 			assert.deepEqual(await defaults(), []);
+			await assert.rejects(db.query(
+				"select public.publish_announcement_v4($1,$2,'2026-09-23','2026-09-23','prioritario',true)",
+				[key, JSON.stringify({...updatedPlayerPayload, contacts})],
+			), /INVALID_PUBLISH_PAYLOAD/);
+			await db.exec("reset role");
+			for (const table of ["announcement_submission", "regional_publication"]) {
+				assert.deepEqual((await db.query(`select submission_id from private.${table} where submission_id=$1`, [key])).rows, []);
+			}
+			await db.exec("set role authenticated");
+			assert.deepEqual(await defaults(), []);
 			await assert.rejects(() => publish(key, {email:null,phone:null}, false), /INVALID_PUBLISH_PAYLOAD/);
 			const success = await publish(key, contacts, true);
 			assert.equal(success.status, "success");

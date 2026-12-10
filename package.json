@@ -7,6 +7,12 @@
     "packages/*"
   ],
   "scripts": {
+    "versions:check": "node scripts/versions.mjs check",
+    "versions:generate": "node scripts/versions.mjs generate",
+    "versions:notes": "node scripts/versions.mjs notes",
+    "versions:consolidate": "node scripts/versions.mjs consolidate",
+    "contracts:http:generate": "node scripts/ci/http-contracts.mjs --write",
+    "contracts:http:check": "node scripts/ci/http-contracts.mjs",
     "test": "node scripts/run-tests.mjs",
     "test:browser:admin": "node scripts/dashboard-browser/run.mjs",
     "test:browser:admin:production": "node scripts/dashboard-browser/run.mjs --production",
@@ -34,14 +40,18 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.8",
+    "@redocly/openapi-core": "1.34.6",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "ajv": "8.20.0",
     "eslint": "^9",
     "eslint-config-next": "16.2.10",
+    "openapi-typescript": "7.10.1",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "yaml": "2.9.0"
   },
   "dependencies": {
     "lucide-react": "^1.70.0"

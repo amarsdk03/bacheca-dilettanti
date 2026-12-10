@@ -8,7 +8,50 @@ import { adminServerLoader } from "./helpers/admin-server-loader.mjs";
 
 const require = createRequire(import.meta.url);
 const dashboardRoot = "apps/admin/src/app/(dashboard)/";
-function harness({ pathname = "/", status = "admin" } = {}) {
+
+test("interest decisions validate before access, use the verified session and refresh only on success", async () => {
+  const id = "9007199254740993";
+  const calls = [];
+  let context = "admin", reply;
+  const client = {rpc: async (name, args) => {
+    calls.push([name, args]);
+    if (reply instanceof Error) throw reply;
+    return reply;
+  }};
+  const load = adminServerLoader({dependencies: {
+    "@/lib/supabase/server": {createClient: async () => { calls.push("client"); return client; }},
+    "@/features/auth/server/context": {verifyAdminContext: async getClient => {
+      assert.equal(await getClient(), client); calls.push("guard"); return {status: context};
+    }},
+    "next/cache": {revalidatePath: path => calls.push(path)},
+  }});
+  const {decideInterest} = load("apps/admin/src/features/interests/actions.ts");
+  for (const args of [[0, "approved", ""], [id, "pending", ""], [id, "rejected", " "],
+    [id, "approved", "test"], [id, "rejected", "🙂".repeat(501)]]) {
+    assert.equal(await decideInterest(...args), "invalid");
+    assert.deepEqual(calls, []);
+  }
+  for (context of ["anonymous", "denied", "unavailable"]) {
+    assert.equal(await decideInterest(id, "approved", ""), context === "unavailable" ? "unavailable" : "denied");
+    assert.deepEqual(calls.splice(0), ["client", "guard"]);
+  }
+  context = "admin";
+  for (const [response, expected] of [[{data: "ok"}, "ok"], [{data: "conflict"}, "conflict"],
+    [{data: "not_found"}, "not_found"], [{data: "unknown"}, "unavailable"],
+    [{error: {code: "42501"}}, "denied"], [{error: {code: "22023"}}, "invalid"],
+    [{error: {code: "23514"}}, "unavailable"], [new Error("offline"), "unavailable"]]) {
+    reply = response;
+    assert.equal(await decideInterest(id, "rejected", "  Motivo  "), expected);
+    const expectedCalls = ["client", "guard", ["admin_decide_interest_v1", {p_id: id, p_status: "rejected", p_reason: "Motivo"}]];
+    if (expected === "ok") expectedCalls.push("/manifestazioni-interesse");
+    assert.deepEqual(calls.splice(0), expectedCalls);
+  }
+  reply = {data: "ok"};
+  assert.equal(await decideInterest(id, "approved", " "), "ok");
+  assert.deepEqual(calls[2][1], {p_id: id, p_status: "approved", p_reason: null});
+});
+
+function harness({ pathname = "/", status = "admin", createReadClient = () => {throw new Error("READ_BEFORE_ADMIN_GUARD");} } = {}) {
   let currentStatus = status, verifications = 0;
   const dependencies = {
     react: { ...React, useActionState: () => [{ status: "idle" }, () => {}, false] },
@@ -22,7 +65,7 @@ function harness({ pathname = "/", status = "admin" } = {}) {
     "@/features/auth/server/queries": { getAdminContext: async () => { verifications++; return { status: currentStatus, authId: "never-serialize-auth-id" }; } },
     "@/features/auth/server/actions": { logoutAction() {} },
     "@/features/interests/ModerationActions": {ModerationActions: () => null},
-    "@/lib/supabase/server": {createReadClient() {throw new Error("READ_BEFORE_ADMIN_GUARD");}},
+    "@/lib/supabase/server": {createReadClient},
     "@/features/home/server/queries": { getAdminHomeSummary: async () => ({ status: "unavailable", correlationId: "test" }), getAdminHomeActivity: async () => ({ status: "unavailable", correlationId: "test" }) },
     // Streaming data blocks have dedicated coverage in admin-home-interface.
     "@/features/home/server/blocks": { HomeKpiSection: () => null, HomeActivitySection: () => null },
@@ -67,6 +110,20 @@ test("page guard rechecks after role revocation even when layout was already acc
   await h.load(dashboardRoot + "layout.tsx").default({ children: "content" });
   h.setStatus("denied");
   await assert.rejects(h.load(dashboardRoot + "[section]/page.tsx").default({ params: Promise.resolve({ section: "registro-attivita" }) }), /REDIRECT:\/accesso/);
+});
+
+test("the guarded interest queue uses the read-only client and keeps the decimal cursor", async () => {
+  const calls = [];
+  const h = harness({createReadClient: async () => {
+    assert.equal(h.count(), 1);
+    return {rpc: async (name, args) => {
+      calls.push([name, args]);
+      return {data: {items: [], nextCursor: null}, error: null};
+    }};
+  }});
+  const page = h.load(dashboardRoot + "manifestazioni-interesse/page.tsx").default;
+  await page({searchParams: Promise.resolve({stato: "approved", prima: "9007199254740993"})});
+  assert.deepEqual(calls, [["admin_list_interests_v1", {p_status: "approved", p_before: "9007199254740993"}]]);
 });
 
 test("every provisional section has its exact title/icon and approved message", async () => {

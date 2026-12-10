@@ -1,5 +1,6 @@
 import {revalidatePath} from "next/cache";
 import {NextResponse} from "next/server";
+import type {operations} from "../../../../../../contracts/http/generated/web";
 
 import {
 	getOwnedPriorityCheckoutContext,
@@ -13,7 +14,9 @@ import {
 
 export const runtime = "nodejs";
 
-function response(body: object, status = 200) {
+type Completion = operations["webCompleteCheckout"]["responses"];
+
+function response<Status extends keyof Completion>(body: Completion[Status]["content"]["application/json"], status: Status) {
 	return NextResponse.json(body, {
 		status,
 		headers: {"Cache-Control": "no-store"},
@@ -39,7 +42,7 @@ export async function POST(request: Request) {
 			return response({error: "La sessione Stripe non corrisponde all’annuncio."}, 409);
 		}
 		if (context.paidAt && !context.refundedAt) {
-			return response({completed: true, announcement_id: context.announcementId});
+			return response({completed: true, announcement_id: context.announcementId}, 200);
 		}
 
 		const session = await getStripeClient().checkout.sessions.retrieve(sessionId);
@@ -52,13 +55,13 @@ export async function POST(request: Request) {
 			completed: result.paid && result.announcementAvailable,
 			payment_failed: result.paymentFailed,
 			announcement_id: result.announcementId,
-		});
+		}, 200);
 	} catch (error) {
 		if (error instanceof StripeCheckoutPersistenceError) {
 			return response({error: "La ricevuta Stripe non può essere aggiornata. Applica le migrazioni Supabase pendenti."}, 503);
 		}
 		if (error instanceof StripeCheckoutConfigurationError) {
-			return response({error: "Il pagamento non è ancora configurato. Consulta STRIPE_INTEGRATION_TODO.md."}, 503);
+			return response({error: "Il pagamento è temporaneamente non disponibile. Riprova più tardi o contatta l’assistenza."}, 503);
 		}
 		console.error("[priority-checkout] Checkout completion failed", {
 			cause: error instanceof Error ? error.name : "unknown",

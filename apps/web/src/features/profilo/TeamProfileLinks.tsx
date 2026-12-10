@@ -2,6 +2,7 @@
 
 import {useEffect, useMemo, useState} from "react";
 import Link from "next/link";
+import validateLookup from "../../../../../contracts/http/generated/web-team-lookup";
 
 import {Avatar, AvatarFallback, AvatarImage} from "@/components/ui/avatar";
 import {type PublicTeamProfile, teamProfileHref, type TeamProfileReference,} from "@/features/profilo/team-profile";
@@ -53,10 +54,11 @@ export default function TeamProfileLinks({
 			cache: "no-store",
 		}).then(async (response) => {
 			if (!response.ok) return;
-			const payload = await response.json() as {items?: PublicTeamProfile[]};
+			const payload: unknown = await response.json();
+			if (!validateLookup(payload) || controller.signal.aborted) return;
 			setFetchedTeams((current) => {
 				const next = new Map(current);
-				for (const team of payload.items ?? []) next.set(team.profileId, team);
+				for (const team of payload.items) next.set(team.profileId, team);
 				return next;
 			});
 		}).catch(() => undefined);

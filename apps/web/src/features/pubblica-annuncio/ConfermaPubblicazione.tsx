@@ -40,7 +40,7 @@ export default function ConfermaPubblicazione({result}: {result: PublishConfirma
 		statusCounts.set(label, (statusCounts.get(label) ?? 0) + 1);
 	}
 	return (
-		<main className="min-h-screen bg-brand-paper py-12 font-home-body text-brand-ink sm:py-16">
+		<div className="min-h-screen bg-brand-paper py-12 font-home-body text-brand-ink sm:py-16">
 			<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
 				{result.status !== "ok" ? <MissingConfirmation error={result.status === "error"} /> : (
 					<>
@@ -79,7 +79,7 @@ export default function ConfermaPubblicazione({result}: {result: PublishConfirma
 						</section>
 
 						<div className="mx-auto mt-12 flex max-w-4xl justify-center overflow-hidden rounded-xl border border-black/8 bg-white p-2">
-							<Image src="/banner-pubblicita/placeholder.png" width={384} height={108} alt="Spazio pubblicitario per sponsor" className="h-auto w-full object-contain" loading={"eager"} />
+							<Image src="/banner-pubblicita/placeholder.png" sizes="(min-width: 960px) 878px, (min-width: 640px) calc(100vw - 66px), calc(100vw - 50px)" width={384} height={108} alt="Spazio pubblicitario per sponsor" className="h-auto w-full object-contain" loading={"eager"} />
 						</div>
 
 						{result.suggestions.length > 0 && (
@@ -98,6 +98,6 @@ export default function ConfermaPubblicazione({result}: {result: PublishConfirma
 					</>
 				)}
 			</div>
-		</main>
+		</div>
 	);
 }

@@ -1,0 +1,1008 @@
+adminUsers:
+  get:
+    operationId: adminUsers
+    summary: Elenco utenti
+    description: Sessione Admin richiesta. Fino a 30 record per pagina.
+    x-consumer: PeopleControls
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - data
+              properties:
+                status:
+                  const: ok
+                data:
+                  type: object
+                  required:
+                  - items
+                  - hasMore
+                  properties:
+                    items:
+                      type: array
+                      items:
+                        type: object
+                        required:
+                        - id
+                        - email
+                        - createdAt
+                        - registeredAt
+                        - confirmedAt
+                        - profileCount
+                        properties:
+                          id:
+                            type: string
+                            format: uuid
+                            example: f0000000-0000-4000-8000-000000000001
+                          email:
+                            type:
+                            - string
+                            - 'null'
+                          createdAt:
+                            type: string
+                            example: '2026-12-01T10:00:00Z'
+                          registeredAt:
+                            type:
+                            - string
+                            - 'null'
+                          confirmedAt:
+                            type:
+                            - string
+                            - 'null'
+                          profileCount:
+                            type: integer
+                      maxItems: 30
+                    hasMore:
+                      type: boolean
+            example:
+              status: ok
+              data:
+                items: []
+                hasMore: false
+      '400':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: invalid
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: invalid
+      '403':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: denied
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: denied
+      '503':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: unavailable
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: unavailable
+      '409':
+        description: Contesa temporanea
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: conflict
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: conflict
+              correlationId: f0000000-0000-4000-8000-000000000001
+    parameters:
+    - in: query
+      name: search
+      required: false
+      schema:
+        type: string
+        maxLength: 200
+    - in: query
+      name: offset
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 999990
+        multipleOf: 30
+        default: 0
+    - in: query
+      name: registration
+      required: false
+      schema:
+        type: string
+        enum:
+        - all
+        - complete
+        - incomplete
+    - in: query
+      name: confirmation
+      required: false
+      schema:
+        type: string
+        enum:
+        - all
+        - confirmed
+        - unconfirmed
+    - in: query
+      name: from
+      required: false
+      schema:
+        type: string
+    - in: query
+      name: to
+      required: false
+      schema:
+        type: string
+    - in: query
+      name: excludedDomains
+      required: false
+      schema:
+        type: string
+adminUser:
+  get:
+    operationId: adminUser
+    summary: Dettaglio utente
+    description: Sessione Admin richiesta.
+    x-consumer: PeopleControls
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - data
+              properties:
+                status:
+                  const: ok
+                data:
+                  type: object
+                  required:
+                  - id
+                  - email
+                  - createdAt
+                  - registeredAt
+                  - confirmedAt
+                  - profileCount
+                  - authId
+                  - phone
+                  - newsletter
+                  - newsletterUpdatedAt
+                  - legalAcceptedAt
+                  - termsVersion
+                  - privacyVersion
+                  - cookieVersion
+                  - profiles
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                      example: f0000000-0000-4000-8000-000000000001
+                    email:
+                      type:
+                      - string
+                      - 'null'
+                    createdAt:
+                      type: string
+                      example: '2026-12-01T10:00:00Z'
+                    registeredAt:
+                      type:
+                      - string
+                      - 'null'
+                    confirmedAt:
+                      type:
+                      - string
+                      - 'null'
+                    profileCount:
+                      type: integer
+                    authId:
+                      type: string
+                      format: uuid
+                      example: f0000000-0000-4000-8000-000000000001
+                    phone:
+                      type:
+                      - string
+                      - 'null'
+                    newsletter:
+                      type: boolean
+                    newsletterUpdatedAt:
+                      type:
+                      - string
+                      - 'null'
+                    legalAcceptedAt:
+                      type:
+                      - string
+                      - 'null'
+                    termsVersion:
+                      type:
+                      - string
+                      - 'null'
+                    privacyVersion:
+                      type:
+                      - string
+                      - 'null'
+                    cookieVersion:
+                      type:
+                      - string
+                      - 'null'
+                    profiles:
+                      type: array
+                      items:
+                        $ref: ./schemas.yaml#/ProfileRow
+            example:
+              status: ok
+              data:
+                id: f0000000-0000-4000-8000-000000000001
+                email: null
+                createdAt: '2026-12-01T10:00:00Z'
+                registeredAt: null
+                confirmedAt: null
+                profileCount: 0
+                authId: f0000000-0000-4000-8000-000000000001
+                phone: null
+                newsletter: false
+                newsletterUpdatedAt: null
+                legalAcceptedAt: null
+                termsVersion: null
+                privacyVersion: null
+                cookieVersion: null
+                profiles: []
+      '400':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: invalid
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: invalid
+      '403':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: denied
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: denied
+      '503':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: unavailable
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: unavailable
+      '404':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: not_found
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: not_found
+      '409':
+        description: Contesa temporanea
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: conflict
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: conflict
+              correlationId: f0000000-0000-4000-8000-000000000001
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+        example: f0000000-0000-4000-8000-000000000001
+adminProfiles:
+  get:
+    operationId: adminProfiles
+    summary: Elenco profili
+    description: Sessione Admin richiesta. Fino a 30 record per pagina.
+    x-consumer: PeopleControls
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - data
+              properties:
+                status:
+                  const: ok
+                data:
+                  type: object
+                  required:
+                  - items
+                  - hasMore
+                  properties:
+                    items:
+                      type: array
+                      items:
+                        $ref: ./schemas.yaml#/ProfileRow
+                      maxItems: 30
+                    hasMore:
+                      type: boolean
+            example:
+              status: ok
+              data:
+                items: []
+                hasMore: false
+      '400':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: invalid
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: invalid
+      '403':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: denied
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: denied
+      '503':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: unavailable
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: unavailable
+      '409':
+        description: Contesa temporanea
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: conflict
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: conflict
+              correlationId: f0000000-0000-4000-8000-000000000001
+    parameters:
+    - in: query
+      name: search
+      required: false
+      schema:
+        type: string
+        maxLength: 200
+    - in: query
+      name: offset
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 999990
+        multipleOf: 30
+        default: 0
+    - in: query
+      name: type
+      required: false
+      schema:
+        type: string
+        enum:
+        - all
+        - giocatore
+        - squadra
+        - staff-sportivo
+        - arbitro
+        - torneo-evento
+        - campi-impianti-sportivi
+        - servizi-consulenze
+        - creators
+    - in: query
+      name: region
+      required: false
+      schema:
+        type: string
+    - in: query
+      name: verification
+      required: false
+      schema:
+        type: string
+        enum:
+        - all
+        - verified
+        - unverified
+    - in: query
+      name: visibility
+      required: false
+      schema:
+        type: string
+        enum:
+        - all
+        - public
+        - private
+        - obscured
+    - in: query
+      name: ownership
+      required: false
+      schema:
+        type: string
+        enum:
+        - all
+        - linked
+        - unlinked
+    - in: query
+      name: user
+      required: false
+      schema:
+        type: string
+    - in: query
+      name: sort
+      required: false
+      schema:
+        type: string
+        enum:
+        - newest
+        - oldest
+        - announcements
+        - followers
+adminProfile:
+  get:
+    operationId: adminProfile
+    summary: Dettaglio profilo
+    description: Sessione Admin richiesta.
+    x-consumer: PeopleControls
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - data
+              properties:
+                status:
+                  const: ok
+                data:
+                  type: object
+                  required:
+                  - id
+                  - profileId
+                  - type
+                  - name
+                  - userId
+                  - email
+                  - verifiedAt
+                  - adminHidden
+                  - version
+                  - visibility
+                  - locations
+                  - fields
+                  - announcementCount
+                  - publicAnnouncementCount
+                  - followerCount
+                  properties:
+                    id:
+                      type: string
+                    profileId:
+                      type: string
+                      format: uuid
+                      example: f0000000-0000-4000-8000-000000000001
+                    type:
+                      type: string
+                      enum:
+                      - giocatore
+                      - squadra
+                      - staff-sportivo
+                      - arbitro
+                      - torneo-evento
+                      - campi-impianti-sportivi
+                      - servizi-consulenze
+                      - creators
+                    name:
+                      type: string
+                    userId:
+                      type:
+                      - string
+                      - 'null'
+                    email:
+                      type:
+                      - string
+                      - 'null'
+                    verifiedAt:
+                      type:
+                      - string
+                      - 'null'
+                    adminHidden:
+                      type: boolean
+                    version:
+                      type: integer
+                    visibility:
+                      type: string
+                      enum:
+                      - public
+                      - private
+                      - obscured
+                    locations:
+                      type: array
+                      items:
+                        type: object
+                        required:
+                        - region
+                        - city
+                        properties:
+                          region:
+                            type: string
+                          city:
+                            type:
+                            - string
+                            - 'null'
+                    fields:
+                      type: object
+                      additionalProperties: true
+                    announcementCount:
+                      type: integer
+                    publicAnnouncementCount:
+                      type: integer
+                    followerCount:
+                      type: integer
+            example:
+              status: ok
+              data:
+                id: Fixture
+                profileId: f0000000-0000-4000-8000-000000000001
+                type: giocatore
+                name: Fixture
+                userId: null
+                email: null
+                verifiedAt: null
+                adminHidden: false
+                version: 0
+                visibility: public
+                locations: []
+                fields: {}
+                announcementCount: 0
+                publicAnnouncementCount: 0
+                followerCount: 0
+      '400':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: invalid
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: invalid
+      '403':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: denied
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: denied
+      '503':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: unavailable
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: unavailable
+      '404':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: not_found
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: not_found
+      '409':
+        description: Contesa temporanea
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-store, max-age=0
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  const: conflict
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: conflict
+              correlationId: f0000000-0000-4000-8000-000000000001
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+        example: f0000000-0000-4000-8000-000000000001
+    - in: query
+      name: type
+      required: true
+      schema:
+        type: string
+        enum:
+        - giocatore
+        - squadra
+        - staff-sportivo
+        - arbitro
+        - torneo-evento
+        - campi-impianti-sportivi
+        - servizi-consulenze
+        - creators

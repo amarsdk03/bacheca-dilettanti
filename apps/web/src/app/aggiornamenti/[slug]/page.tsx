@@ -72,7 +72,7 @@ export default async function ArticlePage({params}: PageProps<"/aggiornamenti/[s
 		<>
 			<JsonLd data={articleStructuredData(article, path, coverImage)} />
 			<Navbar />
-			<main className="bg-white text-neutral-900">
+			<div className="bg-white text-neutral-900">
 				<header className="relative isolate overflow-hidden bg-neutral-950">
 					<div
 						className="absolute inset-0 -z-20 bg-cover bg-center"
@@ -117,7 +117,7 @@ export default async function ArticlePage({params}: PageProps<"/aggiornamenti/[s
 						</div>
 					</aside>
 				</div>
-			</main>
+			</div>
 			<Footer />
 		</>
 	);

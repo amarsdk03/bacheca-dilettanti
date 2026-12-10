@@ -4,7 +4,7 @@
 
 Con **1–2 ore al giorno di supervisione** distribuite in più momenti, prevedere **14–20 giorni di sviluppo** per il rilascio base e **17–24 giorni** con la moderazione. Il calcolo assume circa tre pacchetti completati al giorno e Codex in esecuzione tra un controllo e l’altro. Con due pacchetti al giorno, i riferimenti diventano rispettivamente **23 e 28 giorni**.
 
-Il [documento dei requisiti v1.5.0](original-plan.md) definisce le otto modifiche. Schede pubbliche senza password, archivio societario, gestione dei referenti e nuovo modello dei tornei appartengono alla roadmap precedente. L’inserimento manuale dello storico WhatsApp è un’attività operativa separata.
+Il [documento dei requisiti v1.5.0](archive/original-plan.md) definisce le otto modifiche. Schede pubbliche senza password, archivio societario, gestione dei referenti e nuovo modello dei tornei appartengono alla roadmap precedente. L’inserimento manuale dello storico WhatsApp è un’attività operativa separata.
 
 ## Interventi e sequenza
 
@@ -42,9 +42,9 @@ Il [documento dei requisiti v1.5.0](original-plan.md) definisce le otto modifich
 | B6 — Sponsor squadra, immagini e visualizzazione | 2,5–4 | 8,5 + 1,5 = **10 h** · 4 S, 2 A | Sol · High, Astra · High per Storage e salvataggio | concluso |
 | B7 — Ordine dei campi, impostazioni e FAQ | 1,5–2,5 | 5 + 0 = **5 h** · 4 S | Sol · Medium | concluso |
 | B8 — Manutenzione Dashboard | 0,75–1,5 | 2,5 + 0 = **2,5 h** · 2 S | Sol · High | concluso |
-| B9 — Collaudo integrato, migrazioni, correzioni e rilascio | 2,5–4 | 8 + 0 = **8 h** · 5 S, 1 A | Astra · High, Sol · Medium per il collaudo | da concludere |
+| B9 — Collaudo integrato, migrazioni, correzioni e rilascio | 2,5–4 | 8 + 0 = **8 h** · 5 S, 1 A | Astra · High, Sol · Medium per il collaudo | concluso |
 | **Totale tecnico v1.5.0** | **17,75–29,5** | **62,5 + 3 = 65,5 h** · **36 S, 10 A** | Standard | |
-| `*` Moderazione Admin facoltativa, collaudo incluso | **+4–7** | **+12,75 + 1,18 = 13,93 h** · **6 S, 3 A** | Astra · High, Sol · High per l’integrazione UI | da concludere |
+| `*` Moderazione Admin facoltativa, collaudo incluso | **+4–7** | **+12,75 + 1,18 = 13,93 h** · **6 S, 3 A** | Astra · High, Sol · High per l’integrazione UI | concluso |
 | **Totale tecnico con `*`** | **21,75–36,5** | **75,25 + 4,18 = 79,43 h** · **42 S, 13 A** | Standard | |
 
 **Revisione umana rapida** da 6 a 11 ore nel rilascio base, con 8 ore come riferimento, e altre 2–4 ore per `*`. Il totale in sequenza è **56–91 ore** per il rilascio base, oppure **69–114 ore** con `*`, prima di eventuali attese settimanali o indisponibilità dei revisori.
@@ -54,6 +54,8 @@ Il [documento dei requisiti v1.5.0](original-plan.md) definisce le otto modifich
 **Token e crediti indicativi.** Il caso centrale conta circa **148 richieste** e **9,5 quote equivalenti da 5 ore**. Riutilizzando le ipotesi sui token del piano precedente, sono circa **2,10 milioni di input senza cache**, **6,32 milioni in cache** e **0,94 milioni di output inclusi i token di reasoning**. A listino Standard equivalgono a **circa 790 crediti teorici**, o **1.000 con `*`**. Questi equivalenti servono a confrontare scenari di lavoro. Per ricalibrare la quota effettiva, misurare i primi tre pacchetti, includendo un intervento Sol e uno Astra, e aggiornare la previsione dai reset del workspace. [Tariffe dei token](https://learn.chatgpt.com/docs/pricing#token-rates)
 
 ## Avanzamento e chiusura dei blocchi
+
+**Chiusura v1.5** — il 1° dicembre 2026 l’utente ha confermato il rilascio e richiesto di considerare concluso il piano, compresa la moderazione. Le checklist successive conservano le operazioni previste al rilascio. La conferma dell’utente è registrata separatamente dalle verifiche locali eseguite dall’agente e non specifica l’esito di ogni singola operazione.
 
 - **da iniziare** — il lavoro di implementazione deve partire.
 - **in corso** — implementazione o verifica tecnica in lavorazione.
@@ -90,7 +92,7 @@ Aggiornare lo stato all’avvio e a fine esecuzione. Per ogni blocco registrare 
 - **Verifiche eseguite il 28 novembre 2026** — suite completa su fixture locali: **1.695 test superati, zero falliti o saltati**. Verificati in PostgreSQL isolato il filtro prima del limite di sei annunci, il rifiuto delle pubblicazioni sospese, la sola lettura del proprietario e i permessi delle immagini. Verificati anche il typecheck Web e Admin e il lint dei file applicativi modificati, senza errori o avvisi.
 - **Migrazione applicata** — la versione `20261127200822` è installata e registrata nello storico di Webapp Bacheca Dilettanti (`nsytraextbndfyprwzts`). Il controllo dei metadati dopo il rilascio ha confermato le policy, i permessi delle RPC immagini e le guardie delle due RPC di pubblicazione. [Migrazione B1](../../supabase/migrations/20261127200822_suspend_web_categories.sql)
 - **Operazioni manuali al rilascio (B9)** — il responsabile del rilascio distribuisce Web e Admin compatibili. Prima di cambiare il bucket, verifica una foto gestita di un profilo attivo, una ereditata dalla foto principale e una sospesa dalle sessioni proprietario e Admin. Un visitatore o un altro account deve ricevere `404` dalla route della foto sospesa.
-- **Chiusura Storage (B9)** — dopo queste verifiche, il responsabile Storage disattiva **Public bucket** per `immagini_profili`, invalida le copie CDN dei vecchi URL pubblici e verifica da una sessione nuova che un vecchio URL diretto non restituisca l’immagine. Ripete le verifiche Web e Admin sulle route mediate. I file già scaricati o conservati dal browser con il precedente TTL possono restare disponibili localmente. Il cambio del bucket e i deploy sono operazioni ancora da eseguire.
+- **Chiusura Storage (B9)** — dopo queste verifiche, il responsabile Storage disattiva **Public bucket** per `immagini_profili`, invalida le copie CDN dei vecchi URL pubblici e verifica da una sessione nuova che un vecchio URL diretto non restituisca l’immagine. Ripete le verifiche Web e Admin sulle route mediate. I file già scaricati o conservati dal browser con il precedente TTL possono restare disponibili localmente. Queste operazioni erano previste nella checklist del rilascio v1.5.
 - **Prossimo blocco** — B2, registrazione e promemoria, con **GPT-6.2 Sol · High**.
 
 ### B2 — Registrazione e promemoria
@@ -164,7 +166,7 @@ La suite locale conta **1.719 test superati**, zero falliti o saltati. Il lint g
 
 **Annunci Admin, 30 novembre 2026.** A 1440 px sono passati il controllo delle legende, l’apertura del dettaglio con ritorno del focus e il dialog WhatsApp nei temi chiaro e scuro. Il testo della vecchia bozza è rimasto leggibile e il recapito sintetico è stato rimosso. A 390 px sono passati la chiusura dell’avviso mobile, il controllo dell’assenza di overflow orizzontale della pagina e la lettura delle quattro voci della legenda distribuzione. Per ripetere il collaudo locale eseguire `node scripts/dashboard-browser/run.mjs --annunci-polish`. Dopo l’aggiornamento delle fixture sono passati anche i 19 test mirati e il lint globale.
 
-**Operazioni manuali del responsabile del rilascio**
+**Checklist prevista per il rilascio**
 
 1. **Riconciliazione completata il 1° dicembre 2026.** Il profilo CLI Bacheca ha registrato le quattro versioni già installate e confermato la corrispondenza nello storico. I comandi documentano l’intervento eseguito.
 

@@ -38,7 +38,7 @@ import {
 } from "@/features/annunci/announcement-model";
 import AnnouncementTypeSelector from "@/features/annunci/AnnouncementTypeSelector";
 import AnnouncementYearRangeFilter from "@/features/annunci/AnnouncementYearRangeFilter";
-import Image from "next/image";
+import DirectorySponsorBanners from "@/components/navigation/DirectorySponsorBanners";
 
 interface AnnunciProps {
 	query: AnnouncementDirectoryQuery;
@@ -358,29 +358,7 @@ export default function Annunci({query, result}: AnnunciProps) {
 
 				<Separator className="mt-4" />
 
-				<div className={"w-full flex items-center justify-between mt-8"}>
-					<Image
-						src={"/banner-pubblicita/placeholder.png"}
-						width={3840/10}
-						height={1080/10}
-						alt={"Pubblicita per sponsor qui!"}
-						loading={"eager"}
-					/>
-					<Image
-						src={"/banner-pubblicita/placeholder.png"}
-						width={3840/10}
-						height={1080/10}
-						alt={"Pubblicita per sponsor qui!"}
-						loading={"eager"}
-					/>
-					<Image
-						src={"/banner-pubblicita/placeholder.png"}
-						width={3840/10}
-						height={1080/10}
-						alt={"Pubblicita per sponsor qui!"}
-						loading={"eager"}
-					/>
-				</div>
+				<DirectorySponsorBanners />
 
 				<section aria-labelledby="announcements-results-title" className="mt-8 min-w-0">
 					<Suspense key={buildAnnouncementsHref(query)} fallback={<DirectoryResultsSkeleton kind="annunci" />}>

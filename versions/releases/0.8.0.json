@@ -1,0 +1,15 @@
+{
+  "version": "0.8.0",
+  "pushDate": "2026-09-17",
+  "releaseDate": null,
+  "source": "README.md, tag v0.8.0",
+  "changes": [
+    {"id": "web-homepage", "category": "Piattaforma", "type": "aggiunta", "scope": "frontend", "text": "La homepage presenta la piattaforma e i suoi servizi."},
+    {"id": "aggiornamenti-editoriali", "category": "Piattaforma", "type": "aggiunta", "scope": "frontend", "text": "Gli aggiornamenti editoriali sono consultabili sul sito."},
+    {"id": "contatti-e-partner", "category": "Piattaforma", "type": "aggiunta", "scope": "frontend", "text": "Il sito include pagine dedicate ai contatti e ai partner."},
+    {"id": "accesso-email-verificata", "category": "Account", "type": "aggiunta", "scope": "entrambi", "text": "L’account personale consente la registrazione e l’accesso tramite email verificata."},
+    {"id": "directory-profili", "category": "Profili", "type": "aggiunta", "scope": "entrambi", "text": "La directory permette di cercare e filtrare i profili e consultarne i dettagli pubblici."},
+    {"id": "directory-annunci", "category": "Annunci", "type": "aggiunta", "scope": "entrambi", "text": "La directory permette di cercare e filtrare gli annunci e consultarne i dettagli pubblici."},
+    {"id": "wizard-pubblicazione-annunci", "category": "Annunci", "type": "aggiunta", "scope": "entrambi", "text": "Il sito offre un percorso guidato per pubblicare un annuncio."}
+  ]
+}

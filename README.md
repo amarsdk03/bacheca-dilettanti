@@ -6,6 +6,8 @@ Link sito web: https://www.bachecadilettanti.it/
 
 Sviluppato da Amar Sidkir, per Gabriele Zaniboni, a partire dal 15 luglio 2026.
 
+Per orientarsi nello sviluppo della 2.0, la guida raccoglie pilota, confini e privilegi, test, responsabilità di rilascio e rollback. [Guida 2.0](docs/v2.0/README.md)
+
 # 1. Architettura generale
 
 ## Tecnologie utilizzate
@@ -91,7 +93,7 @@ Installa le dipendenze:
 npm ci
 ```
 
-Crea `apps/web/.env.local`, nella root del progetto Next.js. Il file è ignorato da Git: per sviluppo e prove usare esclusivamente credenziali locali o di staging con dati sintetici. Un eventuale `.env.local` rimasto alla radice del monorepo non viene trasferito o caricato automaticamente dal workspace; non copiarne indiscriminatamente i valori.
+Crea `apps/web/.env.local`, nella root del progetto Next.js. Il file è ignorato da Git. Per sviluppo e test locali usare servizi locali con dati sintetici. Next.js carica il file del workspace quando i comandi partono da `apps/web`. Conservare le configurazioni dei singoli ambienti nei rispettivi workspace e progetti di deploy.
 
 ```dotenv
 # Applicazione
@@ -174,6 +176,7 @@ Esegui i controlli principali dalla root del progetto:
 
 ```bash
 npm run typecheck
+npm run typecheck:admin
 npm run lint
 ```
 
@@ -185,22 +188,21 @@ npm test
 
 `typecheck` e `typecheck:admin` generano prima i tipi delle route con `next typegen`, senza avviare un server o eseguire una build. `npm test` individua tutti i file `tests/*.test.mjs`, li ordina e avvia al massimo quattro file contemporaneamente; un test fallito fa fallire il comando. I test verificano i sorgenti delle due app e usano PGlite **0.5.8**, dev dependency root installata da `npm ci`, con database in memoria e soli dati sintetici. Non servono Docker, PostgreSQL esterno, cache di installazione manuali o credenziali Supabase. Senza PGlite il comando fallisce esplicitamente e non salta i test SQL.
 
-I test locali non attestano Auth/PostgREST/Storage reali, concorrenza fra connessioni indipendenti o interazioni browser. Le evidenze e i limiti sono nella [matrice dashboard](docs/dashboard/steps/16-verifica-rilascio/matrice-verifiche.md). Non usare il database di produzione per prove o seed.
+Eseguire i test soltanto con fixture e servizi locali, senza credenziali remote. Su Windows usare un checkout LF per riprodurre la baseline, poiché alcuni controlli confrontano i byte dei file SQL. I limiti dei test Node e le verifiche di integrazione sono documentati nella baseline e nella matrice dashboard. [Baseline B01](docs/v2.0/blocks/B01.md) · [Matrice dashboard](docs/dashboard/steps/16-verifica-rilascio/matrice-verifiche.md)
 
-## Deploy della webapp dopo il trasferimento
+## Deploy Web e Admin
 
-Nel progetto Vercel della webapp impostare **Root Directory** a `apps/web`, mantenendo l'installazione npm dal lockfile condiviso alla radice. Il preset Next.js può usare `npm run build` nella directory dell'app; per un'installazione personalizzata usare `npm ci` dalla root del monorepo. Abilitare l'inclusione dei file esterni alla Root Directory quando richiesta per le dipendenze del workspace. Verificare prima con una preview collegata esclusivamente a staging.
+I due progetti Vercel usano rispettivamente **Root Directory** `apps/web` e `apps/admin` e il lockfile condiviso. Il preset Next.js può usare `npm run build` nella directory dell’app. Per un’installazione personalizzata usare `npm ci` dalla root del monorepo. Abilitare l’inclusione dei file esterni alla Root Directory quando richiesta per le dipendenze del workspace.
 
-Le variabili Vercel restano configurate nel progetto e nei rispettivi ambienti: non vengono lette da un `.env.local` della root della repository. Preview e test devono usare staging, senza ripiego verso la produzione. Questo trasferimento non modifica Site URL, redirect Auth, dominio pubblico o schema database e non effettua deploy. La futura app Admin avrà un progetto Vercel distinto.
+Configurare le variabili Vercel nei rispettivi progetti e ambienti. La guida 2.0 indica chi approva le operazioni di rilascio e dove trovare la procedura di rollback. [Rilascio e rollback](docs/v2.0/README.md)
 
 Riferimenti: [Vercel — Monorepos](https://vercel.com/docs/monorepos) e [configurazione della build e Root Directory](https://vercel.com/docs/builds/configure-a-build#root-directory).
 
-## Dashboard Admin — scheletro e sviluppo locale
+## Dashboard Admin — sviluppo locale
 
-`apps/admin` è un progetto Next.js indipendente. Dalla root, dopo `npm ci`,
-avviare `npm run dev:admin` e aprire `http://localhost:3001`. La pagina attuale
-è statica e funziona senza configurare Supabase; login, autorizzazione e
-sezioni amministrative saranno introdotti negli step successivi.
+`apps/admin` è il workspace Next.js della dashboard. Dalla root, dopo `npm ci`,
+avviare `npm run dev:admin` e aprire `http://localhost:3001`. Per accesso e
+autorizzazione configurare l’ambiente locale come descritto di seguito.
 
 Gli altri comandi sono `npm run typecheck:admin`, `npm run build:admin` e
 `npm run start:admin`. Il comando `npm run lint` comprende entrambe le app;
@@ -209,7 +211,7 @@ le due app contemporaneamente usare due terminali.
 
 Quando serve collegare Supabase, copiare **solo l'esempio privo di segreti**
 `apps/admin/.env.example` in `apps/admin/.env.local` e impostare URL e chiave
-publishable del progetto locale/staging condiviso con Web. Il file Web esistente
+publishable del servizio locale condiviso con Web. Il file Web esistente
 non viene copiato. L'accesso implementato richiede anche `SUPABASE_SECRET_KEY`
 soltanto sul server per il trasporto audit; non esporla al browser. Nessuna
 credenziale è richiesta per `npm test` o per i test PGlite.
@@ -217,16 +219,11 @@ Il cookie Admin `bacheca-admin-auth-token` è distinto dal cookie Supabase Web;
 non si imposta un dominio cookie condiviso e HTTPS usa cookie Secure nelle
 build di produzione. La separazione del cookie non costituisce autorizzazione.
 
-Per eventuali prove/seed contro un servizio Supabase esterno, distinti da
-`npm test` e dalle fixture PGlite, impostare `BACHECA_TEST_TARGET=local` oppure
-`staging` e `BACHECA_TEST_ALLOWED_SUPABASE_ORIGINS` con una lista di origini
-consentite separate da virgole. Eseguire `npm run check:test-target:admin`:
-configurazioni mancanti, URL non riconosciuti e tipi di ambiente incompatibili
-bloccano il controllo. Questo comando non si collega al database né esegue
-test/seed; i futuri runner devono richiamare `assertTestTarget` dalla stessa
-configurazione prima delle operazioni. La lista va compilata soltanto con
-destinazioni di prova: il controllo non può certificare che un progetto remoto
-contenga esclusivamente dati sintetici.
+Per verifiche di integrazione locali impostare `BACHECA_TEST_TARGET=local`
+e inserire solo origini locali in `BACHECA_TEST_ALLOWED_SUPABASE_ORIGINS`.
+`npm run check:test-target:admin` controlla la configurazione senza avviare
+test o seed. Per preparare l’ambiente con fixture seguire il percorso
+documentato. [Supabase locale per Admin](docs/dashboard/steps/03b1-supabase-locale.md)
 
 I tipi Supabase condivisi risiedono in `packages/database/src/index.ts`;
 `apps/web/src/server/supabase.ts` li riesporta per compatibilità. Nessun import
@@ -234,6 +231,8 @@ tra gli alberi privati delle app. I pacchetti dominio/UI saranno estratti quando
 esistono moduli effettivamente richiesti da entrambe.
 
 # 2. Changelog
+
+La [guida al catalogo delle versioni Web](versions/README.md) descrive le fonti e la registrazione dei deploy attestati.
 
 ## Versioni future
 
@@ -248,10 +247,13 @@ Push effettuato il: 16/11/2026
 
 ### Feature principali
 
-- Dashboard admin completa
 - Personalizzazione aumentata e miglioramento UI per le pagine dei profili e annunci
 - Ampliati i dati degli annunci con gruppi squadra, categorie, contenuti e promozioni professionali
 - Aggiunto centro notifiche con filtri per tipologia, notifiche del browser e aggiornamenti su interessi, follower e annunci seguiti
+
+### Dashboard Admin
+
+- Dashboard admin completa
 
 ---
 

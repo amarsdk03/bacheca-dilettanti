@@ -1,0 +1,656 @@
+PublicTeam:
+  type: object
+  required:
+  - profileId
+  - name
+  - anonymousName
+  - imageUrl
+  - location
+  properties:
+    profileId:
+      type: string
+      format: uuid
+      example: f0000000-0000-4000-8000-000000000001
+    name:
+      type: string
+    anonymousName:
+      type: boolean
+    imageUrl:
+      type:
+      - string
+      - 'null'
+    location:
+      type:
+      - string
+      - 'null'
+    subprofileId:
+      type: integer
+    currentCategory:
+      type:
+      - string
+      - 'null'
+    tournamentName:
+      type:
+      - string
+      - 'null'
+Error:
+  type: object
+  required:
+  - error
+  properties:
+    error:
+      type: string
+AuditSummary:
+  type: object
+  required:
+  - id
+  - occurredAt
+  - actor
+  - action
+  - outcome
+  properties:
+    id:
+      type: string
+      format: uuid
+      example: f0000000-0000-4000-8000-000000000001
+    occurredAt:
+      type: string
+      example: '2026-12-01T10:00:00Z'
+    actor:
+      type: object
+      required:
+      - authId
+      - userId
+      - email
+      properties:
+        authId:
+          type:
+          - string
+          - 'null'
+        userId:
+          type:
+          - string
+          - 'null'
+        email:
+          type:
+          - string
+          - 'null'
+    action:
+      type: string
+    outcome:
+      type: string
+      enum:
+      - success
+      - failure
+AuditPage:
+  type: object
+  required:
+  - items
+  - hasMore
+  - nextCursor
+  properties:
+    items:
+      type: array
+      items:
+        $ref: ./schemas.yaml#/AuditSummary
+      maxItems: 30
+    hasMore:
+      type: boolean
+    nextCursor:
+      type:
+      - string
+      - 'null'
+AnnouncementRow:
+  type: object
+  required:
+  - id
+  - title
+  - type
+  - status
+  - hidden
+  - private
+  - creatorId
+  - createdAt
+  - updatedAt
+  - rowFingerprint
+  - author
+  properties:
+    id:
+      type: string
+      format: uuid
+      example: f0000000-0000-4000-8000-000000000001
+    title:
+      type:
+      - string
+      - 'null'
+    type:
+      type: string
+    status:
+      type:
+      - string
+      - 'null'
+    hidden:
+      type:
+      - boolean
+      - 'null'
+    private:
+      type:
+      - boolean
+      - 'null'
+    creatorId:
+      type:
+      - string
+      - 'null'
+    createdAt:
+      type:
+      - string
+      - 'null'
+    updatedAt:
+      type:
+      - string
+      - 'null'
+    rowFingerprint:
+      type: string
+      pattern: ^[0-9a-f]{32}$
+      example: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    author:
+      type: object
+      required:
+      - profileId
+      - userId
+      - displayName
+      - anonymous
+      - available
+      properties:
+        profileId:
+          type:
+          - string
+          - 'null'
+        userId:
+          type:
+          - string
+          - 'null'
+        displayName:
+          type: string
+        anonymous:
+          type:
+          - boolean
+          - 'null'
+        available:
+          type: boolean
+    displayTitle:
+      type: string
+    fromWhatsApp:
+      type:
+      - boolean
+      - 'null'
+    whatsappStatus:
+      type: string
+      enum:
+      - website
+      - imported
+      - exported
+      - unknown
+    whatsappAvailable:
+      type: boolean
+    trashed:
+      type: boolean
+AnnouncementDetail:
+  type: object
+  required:
+  - summary
+  - metadata
+  - content
+  - locations
+  - contacts
+  - links
+  - media
+  - contentFingerprint
+  - complete
+  - issues
+  properties:
+    summary:
+      $ref: ./schemas.yaml#/AnnouncementRow
+    metadata:
+      type: object
+      required:
+      - moderationInfo
+      - level
+      - priorityActive
+      - priorityStartsAt
+      - priorityEndsAt
+      - updatedById
+      properties:
+        moderationInfo:
+          type:
+          - string
+          - 'null'
+        level:
+          type:
+          - string
+          - 'null'
+        priorityActive:
+          type: boolean
+        priorityStartsAt:
+          type:
+          - string
+          - 'null'
+        priorityEndsAt:
+          type:
+          - string
+          - 'null'
+        updatedById:
+          type:
+          - string
+          - 'null'
+    content:
+      type: object
+      required:
+      - type
+      - fields
+      properties:
+        type:
+          type: string
+        fields:
+          type: object
+          additionalProperties: true
+    locations:
+      type: array
+      items:
+        type: object
+        required:
+        - id
+        - region
+        - city
+        properties:
+          id:
+            type: string
+          region:
+            type: string
+          city:
+            type:
+            - string
+            - 'null'
+    contacts:
+      type: array
+      items:
+        type: object
+        required:
+        - id
+        - kind
+        - value
+        - referent
+        - valid
+        properties:
+          id:
+            type: string
+          kind:
+            type: string
+            enum:
+            - email
+            - phone
+            - unknown
+          value:
+            type: string
+          referent:
+            type:
+            - string
+            - 'null'
+          valid:
+            type: boolean
+    links:
+      type: array
+      items:
+        type: object
+        required:
+        - id
+        - platform
+        - value
+        - url
+        properties:
+          id:
+            type: string
+          platform:
+            type:
+            - string
+            - 'null'
+          value:
+            type: string
+          url:
+            type:
+            - string
+            - 'null'
+    media:
+      type: array
+      items:
+        type: object
+        required:
+        - id
+        - mimeType
+        - value
+        - url
+        - destination
+        properties:
+          id:
+            type: string
+          mimeType:
+            type:
+            - string
+            - 'null'
+          value:
+            type: string
+          url:
+            type:
+            - string
+            - 'null'
+          destination:
+            type: string
+            enum:
+            - url
+            - storage
+            - invalid
+    contentFingerprint:
+      type: string
+    complete:
+      type: boolean
+    issues:
+      type: array
+      items:
+        type: string
+    moderation:
+      type: object
+      required:
+      - adminHidden
+      - capabilities
+      properties:
+        adminHidden:
+          type: boolean
+        capabilities:
+          type: object
+          additionalProperties: true
+        profileHidden:
+          type: boolean
+    trash:
+      type: object
+      required:
+      - deletedAt
+      - deletedBy
+      properties:
+        deletedAt:
+          type:
+          - string
+          - 'null'
+        deletedBy:
+          type:
+          - string
+          - 'null'
+    origin:
+      anyOf:
+      - type: 'null'
+      - type: object
+        required:
+        - kind
+        - messageUrl
+        - rawText
+        properties:
+          kind:
+            type: string
+            enum:
+            - manual
+            - whatsapp
+          messageUrl:
+            type:
+            - string
+            - 'null'
+          rawText:
+            type:
+            - string
+            - 'null'
+ProfileRow:
+  type: object
+  required:
+  - id
+  - profileId
+  - type
+  - name
+  - userId
+  - email
+  - verifiedAt
+  - adminHidden
+  - version
+  - visibility
+  - locations
+  properties:
+    id:
+      type: string
+    profileId:
+      type: string
+      format: uuid
+      example: f0000000-0000-4000-8000-000000000001
+    type:
+      type: string
+      enum:
+      - giocatore
+      - squadra
+      - staff-sportivo
+      - arbitro
+      - torneo-evento
+      - campi-impianti-sportivi
+      - servizi-consulenze
+      - creators
+    name:
+      type: string
+    userId:
+      type:
+      - string
+      - 'null'
+    email:
+      type:
+      - string
+      - 'null'
+    verifiedAt:
+      type:
+      - string
+      - 'null'
+    adminHidden:
+      type: boolean
+    version:
+      type: integer
+    visibility:
+      type: string
+      enum:
+      - public
+      - private
+      - obscured
+    locations:
+      type: array
+      items:
+        type: object
+        required:
+        - region
+        - city
+        properties:
+          region:
+            type: string
+          city:
+            type:
+            - string
+            - 'null'
+Report:
+  type: object
+  required:
+  - id
+  - number
+  - createdAt
+  - targetKind
+  - targetId
+  - title
+  - reporterEmail
+  - reason
+  - status
+  - version
+  - note
+  - updatedAt
+  - updatedBy
+  - profileTypes
+  properties:
+    id:
+      type: string
+      format: uuid
+      example: f0000000-0000-4000-8000-000000000001
+    number:
+      type: string
+      pattern: ^[1-9][0-9]*$
+      example: '1'
+    createdAt:
+      type: string
+      example: '2026-12-01T10:00:00Z'
+    targetKind:
+      type: string
+      enum:
+      - annuncio
+      - profilo
+    targetId:
+      type: string
+      format: uuid
+      example: f0000000-0000-4000-8000-000000000001
+    title:
+      type: string
+    reporterEmail:
+      type:
+      - string
+      - 'null'
+    reason:
+      type:
+      - string
+      - 'null'
+    status:
+      type: string
+      enum:
+      - open
+      - working
+      - resolved
+      - archived
+    version:
+      type: integer
+    note:
+      type: string
+    updatedAt:
+      type:
+      - string
+      - 'null'
+    updatedBy:
+      type:
+      - string
+      - 'null'
+    profileTypes:
+      type: array
+      items:
+        type: string
+InvitationCode:
+  type: object
+  required:
+  - id
+  - email
+  - code
+  - total
+  - pending
+  properties:
+    id:
+      type: string
+      format: uuid
+      example: f0000000-0000-4000-8000-000000000001
+    email:
+      type:
+      - string
+      - 'null'
+    code:
+      type: string
+    total:
+      type: integer
+    pending:
+      type: integer
+DistributionPublication:
+  type: object
+  required:
+  - id
+  - announcementId
+  - publicationKey
+  - channelId
+  - channelName
+  - channelActive
+  - title
+  - text
+  - url
+  - templateVersion
+  - sourceHash
+  - confirmed
+  - manual
+  - superseded
+  - version
+  - postedAt
+  - updatedAt
+  - updatedBy
+  - state
+  properties:
+    id:
+      type: string
+      format: uuid
+      example: f0000000-0000-4000-8000-000000000001
+    announcementId:
+      type:
+      - string
+      - 'null'
+    publicationKey:
+      type: string
+    channelId:
+      type:
+      - string
+      - 'null'
+    channelName:
+      type:
+      - string
+      - 'null'
+    channelActive:
+      type: boolean
+    title:
+      type: string
+    text:
+      type: string
+    url:
+      type: string
+    templateVersion:
+      type: string
+    sourceHash:
+      type:
+      - string
+      - 'null'
+    confirmed:
+      type: boolean
+    manual:
+      type: boolean
+    superseded:
+      type: boolean
+    version:
+      type: integer
+    postedAt:
+      type:
+      - string
+      - 'null'
+    updatedAt:
+      type: string
+      example: '2026-12-01T10:00:00Z'
+    updatedBy:
+      type:
+      - string
+      - 'null'
+    state:
+      type: string
+      enum:
+      - unprepared
+      - draft
+      - published
+      - stale
+      - source
+      - unassigned
+      - unavailable

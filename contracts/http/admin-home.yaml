@@ -1,0 +1,893 @@
+adminHomeSummary:
+  get:
+    operationId: adminHomeSummary
+    summary: Riepilogo dashboard
+    description: Sessione Admin richiesta. Query string vuota.
+    x-consumer: transport Home
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - summary
+              properties:
+                status:
+                  const: ok
+                summary:
+                  type: object
+                  required:
+                  - asOf
+                  - users
+                  - announcements
+                  - pending
+                  - profits
+                  properties:
+                    asOf:
+                      type: string
+                      example: '2026-12-01T10:00:00Z'
+                    users:
+                      type: integer
+                    announcements:
+                      type: integer
+                    pending:
+                      type: integer
+                    profits:
+                      type: object
+                      required:
+                      - available
+                      properties:
+                        available:
+                          const: false
+            example:
+              status: ok
+              summary:
+                asOf: '2026-12-01T10:00:00Z'
+                users: 0
+                announcements: 0
+                pending: 0
+                profits:
+                  available: false
+      '400':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              properties:
+                status:
+                  const: invalid
+                code:
+                  type: string
+                  enum:
+                  - INVALID_QUERY
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: invalid
+              code: INVALID_QUERY
+      '403':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              properties:
+                status:
+                  const: denied
+                code:
+                  type: string
+                  enum:
+                  - ACCESS_DENIED
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: denied
+              code: ACCESS_DENIED
+      '503':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              - correlationId
+              properties:
+                status:
+                  const: unavailable
+                code:
+                  type: string
+                  enum:
+                  - HOME_UNAVAILABLE
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: unavailable
+              code: HOME_UNAVAILABLE
+              correlationId: f0000000-0000-4000-8000-000000000001
+adminHomeActivity:
+  get:
+    operationId: adminHomeActivity
+    summary: Attività recente
+    description: Sessione Admin richiesta. Query string vuota. Fino a 5 eventi.
+    x-consumer: transport Home
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - page
+              properties:
+                status:
+                  const: ok
+                page:
+                  allOf:
+                  - $ref: ./schemas.yaml#/AuditPage
+                  - type: object
+                    properties:
+                      items:
+                        maxItems: 5
+            example:
+              status: ok
+              page:
+                items: []
+                hasMore: false
+                nextCursor: null
+      '400':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              properties:
+                status:
+                  const: invalid
+                code:
+                  type: string
+                  enum:
+                  - INVALID_QUERY
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: invalid
+              code: INVALID_QUERY
+      '403':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              properties:
+                status:
+                  const: denied
+                code:
+                  type: string
+                  enum:
+                  - ACCESS_DENIED
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: denied
+              code: ACCESS_DENIED
+      '503':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              - correlationId
+              properties:
+                status:
+                  const: unavailable
+                code:
+                  type: string
+                  enum:
+                  - AUDIT_UNAVAILABLE
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: unavailable
+              code: AUDIT_UNAVAILABLE
+              correlationId: f0000000-0000-4000-8000-000000000001
+adminHomeCharts:
+  get:
+    operationId: adminHomeCharts
+    summary: Grafici dashboard
+    description: Sessione Admin richiesta.
+    x-consumer: chart-transport Home
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - chart
+              properties:
+                status:
+                  const: ok
+                chart:
+                  anyOf:
+                  - type: object
+                    required:
+                    - asOf
+                    - timezone
+                    - limitations
+                    - available
+                    - population
+                    - excludedDates
+                    - distributionTotal
+                    - distribution
+                    - series
+                    - period
+                    - metric
+                    - definition
+                    properties:
+                      asOf:
+                        type: string
+                        example: '2026-12-01T10:00:00Z'
+                      timezone:
+                        const: Europe/Rome
+                      limitations:
+                        type: array
+                        items:
+                          type: string
+                          enum:
+                          - CURRENT_RECORDS_ONLY
+                          - LEGACY_REGISTRATION_DATES
+                          - PROFILES_NOT_USERS
+                          - CREATION_NOT_REVIEW_ENTRY
+                      available:
+                        const: true
+                      population:
+                        type: integer
+                      excludedDates:
+                        type: object
+                        required:
+                        - missingOrNonFinite
+                        - future
+                        properties:
+                          missingOrNonFinite:
+                            type: integer
+                          future:
+                            type: integer
+                      distributionTotal:
+                        type: integer
+                      distribution:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                          - key
+                          - count
+                          properties:
+                            key:
+                              type: string
+                            count:
+                              type: integer
+                      series:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                          - month
+                          - count
+                          properties:
+                            month:
+                              type: string
+                            count:
+                              type: integer
+                      period:
+                        type: object
+                        required:
+                        - from
+                        - to
+                        properties:
+                          from:
+                            type: string
+                          to:
+                            type: string
+                      metric:
+                        const: users
+                      definition:
+                        const: REGISTERED_USERS
+                      breakdown:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                          - key
+                          - counts
+                          properties:
+                            key:
+                              type: string
+                            counts:
+                              type: array
+                              items:
+                                type: object
+                                required:
+                                - key
+                                - count
+                                properties:
+                                  key:
+                                    type: string
+                                  count:
+                                    type: integer
+                  - type: object
+                    required:
+                    - asOf
+                    - timezone
+                    - limitations
+                    - available
+                    - population
+                    - excludedDates
+                    - distributionTotal
+                    - distribution
+                    - series
+                    - period
+                    - metric
+                    - definition
+                    properties:
+                      asOf:
+                        type: string
+                        example: '2026-12-01T10:00:00Z'
+                      timezone:
+                        const: Europe/Rome
+                      limitations:
+                        type: array
+                        items:
+                          type: string
+                          enum:
+                          - CURRENT_RECORDS_ONLY
+                          - LEGACY_REGISTRATION_DATES
+                          - PROFILES_NOT_USERS
+                          - CREATION_NOT_REVIEW_ENTRY
+                      available:
+                        const: true
+                      population:
+                        type: integer
+                      excludedDates:
+                        type: object
+                        required:
+                        - missingOrNonFinite
+                        - future
+                        properties:
+                          missingOrNonFinite:
+                            type: integer
+                          future:
+                            type: integer
+                      distributionTotal:
+                        type: integer
+                      distribution:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                          - key
+                          - count
+                          properties:
+                            key:
+                              type: string
+                            count:
+                              type: integer
+                      series:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                          - month
+                          - count
+                          properties:
+                            month:
+                              type: string
+                            count:
+                              type: integer
+                      period:
+                        type: object
+                        required:
+                        - from
+                        - to
+                        properties:
+                          from:
+                            type: string
+                          to:
+                            type: string
+                      metric:
+                        const: announcements
+                      definition:
+                        const: NON_TRASHED_ANNOUNCEMENTS
+                      breakdown:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                          - key
+                          - counts
+                          properties:
+                            key:
+                              type: string
+                            counts:
+                              type: array
+                              items:
+                                type: object
+                                required:
+                                - key
+                                - count
+                                properties:
+                                  key:
+                                    type: string
+                                  count:
+                                    type: integer
+                  - type: object
+                    required:
+                    - asOf
+                    - timezone
+                    - limitations
+                    - available
+                    - population
+                    - excludedDates
+                    - distributionTotal
+                    - distribution
+                    - metric
+                    - definition
+                    - age
+                    properties:
+                      asOf:
+                        type: string
+                        example: '2026-12-01T10:00:00Z'
+                      timezone:
+                        const: Europe/Rome
+                      limitations:
+                        type: array
+                        items:
+                          type: string
+                          enum:
+                          - CURRENT_RECORDS_ONLY
+                          - LEGACY_REGISTRATION_DATES
+                          - PROFILES_NOT_USERS
+                          - CREATION_NOT_REVIEW_ENTRY
+                      available:
+                        const: true
+                      population:
+                        type: integer
+                      excludedDates:
+                        type: object
+                        required:
+                        - missingOrNonFinite
+                        - future
+                        properties:
+                          missingOrNonFinite:
+                            type: integer
+                          future:
+                            type: integer
+                      distributionTotal:
+                        type: integer
+                      distribution:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                          - key
+                          - count
+                          properties:
+                            key:
+                              type: string
+                            count:
+                              type: integer
+                      metric:
+                        const: pending
+                      definition:
+                        const: PENDING_BY_CREATION_DATE
+                      age:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                          - key
+                          - count
+                          properties:
+                            key:
+                              type: string
+                            count:
+                              type: integer
+                      breakdown:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                          - key
+                          - counts
+                          properties:
+                            key:
+                              type: string
+                            counts:
+                              type: array
+                              items:
+                                type: object
+                                required:
+                                - key
+                                - count
+                                properties:
+                                  key:
+                                    type: string
+                                  count:
+                                    type: integer
+                  - type: object
+                    required:
+                    - asOf
+                    - timezone
+                    - limitations
+                    - metric
+                    - available
+                    - reason
+                    properties:
+                      asOf:
+                        type: string
+                        example: '2026-12-01T10:00:00Z'
+                      timezone:
+                        const: Europe/Rome
+                      limitations:
+                        type: array
+                        items:
+                          type: string
+                          enum:
+                          - CURRENT_RECORDS_ONLY
+                          - LEGACY_REGISTRATION_DATES
+                          - PROFILES_NOT_USERS
+                          - CREATION_NOT_REVIEW_ENTRY
+                      metric:
+                        const: profits
+                      available:
+                        const: false
+                      reason:
+                        const: FINANCIAL_SOURCE_NOT_CONFIGURED
+            example:
+              status: ok
+              chart:
+                asOf: '2026-12-01T10:00:00Z'
+                timezone: Europe/Rome
+                limitations: []
+                available: true
+                population: 0
+                excludedDates:
+                  missingOrNonFinite: 0
+                  future: 0
+                distributionTotal: 0
+                distribution: []
+                series: []
+                period:
+                  from: Fixture
+                  to: Fixture
+                metric: users
+                definition: REGISTERED_USERS
+      '400':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              properties:
+                status:
+                  const: invalid
+                code:
+                  type: string
+                  enum:
+                  - INVALID_QUERY
+                  - INVALID_METRIC
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: invalid
+              code: INVALID_QUERY
+      '403':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              properties:
+                status:
+                  const: denied
+                code:
+                  type: string
+                  enum:
+                  - ACCESS_DENIED
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: denied
+              code: ACCESS_DENIED
+      '503':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              - correlationId
+              properties:
+                status:
+                  const: unavailable
+                code:
+                  type: string
+                  enum:
+                  - HOME_UNAVAILABLE
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: unavailable
+              code: HOME_UNAVAILABLE
+              correlationId: f0000000-0000-4000-8000-000000000001
+    parameters:
+    - in: query
+      name: metric
+      required: true
+      schema:
+        type: string
+        enum:
+        - users
+        - announcements
+        - pending
+        - profits

@@ -1,0 +1,557 @@
+adminAuditList:
+  get:
+    operationId: adminAuditList
+    summary: Registro attività
+    description: Sessione Admin richiesta. Fino a 30 record. Cursore legato ai filtri.
+    x-consumer: read-transport del registro
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - page
+              properties:
+                status:
+                  const: ok
+                page:
+                  $ref: ./schemas.yaml#/AuditPage
+            example:
+              status: ok
+              page:
+                items: []
+                hasMore: false
+                nextCursor: null
+      '400':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              properties:
+                status:
+                  const: invalid
+                code:
+                  type: string
+                  enum:
+                  - INVALID_QUERY
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: invalid
+              code: INVALID_QUERY
+      '403':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              properties:
+                status:
+                  const: denied
+                code:
+                  type: string
+                  enum:
+                  - ACCESS_DENIED
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: denied
+              code: ACCESS_DENIED
+      '503':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              - correlationId
+              properties:
+                status:
+                  const: unavailable
+                code:
+                  type: string
+                  enum:
+                  - AUDIT_UNAVAILABLE
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: unavailable
+              code: AUDIT_UNAVAILABLE
+              correlationId: f0000000-0000-4000-8000-000000000001
+    parameters:
+    - in: query
+      name: from
+      required: false
+      schema:
+        type: string
+    - in: query
+      name: to
+      required: false
+      schema:
+        type: string
+    - in: query
+      name: operator
+      required: false
+      schema:
+        type: string
+    - in: query
+      name: action
+      required: false
+      schema:
+        type: string
+    - in: query
+      name: outcome
+      required: false
+      schema:
+        type: string
+        enum:
+        - ''
+        - success
+        - failure
+    - in: query
+      name: cursor
+      required: false
+      schema:
+        type: string
+        pattern: ^[A-Za-z0-9_-]+$
+        maxLength: 4096
+adminAuditDetail:
+  get:
+    operationId: adminAuditDetail
+    summary: Dettaglio evento
+    description: Sessione Admin richiesta.
+    x-consumer: read-transport del registro
+    security:
+    - SessionCookie: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - detail
+              properties:
+                status:
+                  const: ok
+                detail:
+                  type: object
+                  required:
+                  - id
+                  - occurredAt
+                  - actor
+                  - action
+                  - outcome
+                  - resourceType
+                  - resourceId
+                  - correlationId
+                  - reason
+                  - failureCode
+                  - changes
+                  - export
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                      example: f0000000-0000-4000-8000-000000000001
+                    occurredAt:
+                      type: string
+                      example: '2026-12-01T10:00:00Z'
+                    actor:
+                      type: object
+                      required:
+                      - authId
+                      - userId
+                      - email
+                      properties:
+                        authId:
+                          type:
+                          - string
+                          - 'null'
+                        userId:
+                          type:
+                          - string
+                          - 'null'
+                        email:
+                          type:
+                          - string
+                          - 'null'
+                    action:
+                      type: string
+                    outcome:
+                      type: string
+                      enum:
+                      - success
+                      - failure
+                    resourceType:
+                      type: string
+                      enum:
+                      - session
+                      - announcement
+                      - announcement_export
+                      - report
+                      - invitation
+                      - profile
+                      - distribution
+                      - distribution_channel
+                    resourceId:
+                      type:
+                      - string
+                      - 'null'
+                    correlationId:
+                      type: string
+                      format: uuid
+                      example: f0000000-0000-4000-8000-000000000001
+                    reason:
+                      type:
+                      - string
+                      - 'null'
+                    failureCode:
+                      type:
+                      - string
+                      - 'null'
+                    changes:
+                      type: object
+                      additionalProperties:
+                        type: object
+                        required:
+                        - before
+                        - after
+                        properties:
+                          before:
+                            type:
+                            - string
+                            - boolean
+                            - 'null'
+                          after:
+                            type:
+                            - string
+                            - boolean
+                    export:
+                      anyOf:
+                      - type: 'null'
+                      - type: object
+                        required:
+                        - rowCount
+                        - columns
+                        - announcementIds
+                        properties:
+                          rowCount:
+                            type: integer
+                          columns:
+                            anyOf:
+                            - type: 'null'
+                            - type: array
+                              items:
+                                type: string
+                          announcementIds:
+                            anyOf:
+                            - type: 'null'
+                            - type: array
+                              items:
+                                type: string
+                                format: uuid
+                                example: f0000000-0000-4000-8000-000000000001
+                    profileType:
+                      type:
+                      - string
+                      - 'null'
+                    noteChanged:
+                      type:
+                      - boolean
+                      - 'null'
+            example:
+              status: ok
+              detail:
+                id: f0000000-0000-4000-8000-000000000001
+                occurredAt: '2026-12-01T10:00:00Z'
+                actor:
+                  authId: f0000000-0000-4000-8000-000000000001
+                  userId: f0000000-0000-4000-8000-000000000001
+                  email: null
+                action: auth.login
+                outcome: success
+                resourceType: session
+                resourceId: null
+                correlationId: f0000000-0000-4000-8000-000000000001
+                reason: null
+                failureCode: null
+                changes: {}
+                export: null
+      '400':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              properties:
+                status:
+                  const: invalid
+                code:
+                  type: string
+                  enum:
+                  - INVALID_EVENT_ID
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: invalid
+              code: INVALID_EVENT_ID
+      '403':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              properties:
+                status:
+                  const: denied
+                code:
+                  type: string
+                  enum:
+                  - ACCESS_DENIED
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: denied
+              code: ACCESS_DENIED
+      '503':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              - correlationId
+              properties:
+                status:
+                  const: unavailable
+                code:
+                  type: string
+                  enum:
+                  - AUDIT_UNAVAILABLE
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: unavailable
+              code: AUDIT_UNAVAILABLE
+              correlationId: f0000000-0000-4000-8000-000000000001
+      '404':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: private, no-cache, no-store, must-revalidate, max-age=0
+          Pragma:
+            required: true
+            schema:
+              const: no-cache
+          Expires:
+            required: true
+            schema:
+              const: '0'
+          Vary:
+            required: true
+            schema:
+              const: Cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              - code
+              properties:
+                status:
+                  const: not_found
+                code:
+                  type: string
+                  enum:
+                  - EVENT_NOT_FOUND
+                correlationId:
+                  type: string
+                  format: uuid
+                  example: f0000000-0000-4000-8000-000000000001
+            example:
+              status: not_found
+              code: EVENT_NOT_FOUND
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+        example: f0000000-0000-4000-8000-000000000001

@@ -1,3 +1,5 @@
+import {createHash} from "node:crypto";
+import {images} from "./helpers/media-fixtures.mjs";
 import assert from "node:assert/strict";
 import {existsSync, readFileSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -19,6 +21,7 @@ function sourceLoader(overrides = {}) {
 		new Function("require","module","exports",outputText)(specifier => {
 			if (Object.hasOwn(overrides,specifier)) return overrides[specifier];
 			if (specifier === "server-only") return {};
+			if (specifier.startsWith("@bacheca/backend/")) return load(require.resolve(specifier));
 			if (!specifier.startsWith("@/") && !specifier.startsWith(".") && !specifier.startsWith("@bacheca/announcements/")) return require(specifier);
 			const base = specifier.startsWith("@bacheca/announcements/") ? path.join(root, "packages/announcements/src", specifier.slice("@bacheca/announcements/".length)) : specifier.startsWith("@/") ? path.join(root,"apps/web/src",specifier.slice(2)) : path.resolve(path.dirname(file),specifier);
 			return load([base,base+".ts",base+".tsx"].find(candidate => existsSync(candidate)));
@@ -107,12 +110,73 @@ test("image cleanup never deletes a file still referenced by a sibling and fails
 
 test("publication action uses the atomic regional RPC and returns the complete validated receipt", async () => {
 	const calls=[];
+	const original=images["image/jpeg"];
+	const key=id+"/"+group+"/"+createHash("sha256").update(original).digest("hex")+".jpg";
+	const admin={storage:{from(bucket){assert.equal(bucket,"immagini_annunci");return {async upload(path,bytes){
+		assert.equal(path,key);assert.deepEqual(Buffer.from(bytes),original);return {error:null};
+	}};}}};
 	const client={auth:{getUser:async()=>({data:{user:{id}},error:null})},rpc:async(name,args)=>{calls.push([name,args]);return {data:receipt,error:null};}};
-	const load=sourceLoader({"next/cache":{revalidatePath(){}},"@/features/auth/server/queries":{getAuthenticatedViewer:async()=>({registeredAt:"2026-01-01",utenteId:other})},"@/lib/supabase/server":{createClient:async()=>client},"@/features/pubblica-annuncio/server/validation":{parsePublishPayload:()=>({profileType:"torneo-evento",submissionId:group,announcementType:"annuncio_torneo_evento",profileUpdate:null,announcementLocations:[{regione:"Lazio",citta:null},{regione:"Toscana",citta:null}],contacts:{},extras:{genericLink:""}}),PublishPayloadError:class extends Error{}}});
-	const form=new FormData(); form.set("payload","{}");
+	const load=sourceLoader({"@/lib/supabase/admin":{createAdminClient:()=>admin},"next/cache":{revalidatePath(){}},"@/features/auth/server/queries":{getAuthenticatedViewer:async()=>({registeredAt:"2026-01-01",utenteId:other})},"@/lib/supabase/server":{createClient:async()=>client},"@/features/pubblica-annuncio/server/validation":{parsePublishPayload:()=>({profileType:"torneo-evento",submissionId:group,announcementType:"annuncio_torneo_evento",profileUpdate:null,announcementLocations:[{regione:"Lazio",citta:null},{regione:"Toscana",citta:null}],contacts:{},extras:{genericLink:""}}),PublishPayloadError:class extends Error{}}});
+	const form=new FormData(); form.set("payload","{}"); form.set("image",new File([original],"fixture.jpg",{type:"image/jpeg"}));
 	const result=await load("apps/web/src/features/pubblica-annuncio/server/actions.ts").publishAnnouncement(form);
 	assert.equal(result.status,"success"); assert.equal(result.publicationId,group); assert.equal(result.announcements.length,2);
+	assert.equal(calls[0][1].p_payload.extras.image_path, key);
 	assert.equal(calls[0][0],"publish_announcement_v4"); assert.equal(calls[0][1].p_submission_id,group);
+});
+
+test("guest publication retries a lost reply with the same image and regional receipt", async () => {
+	const paths = new Set(), calls = [], refreshed = [];
+	let profileType = "creators", uploadAvailable = false;
+	const bucket = {
+		async upload(key) {
+			if (!uploadAvailable || paths.has(key)) return {error: {message: "Upload rejected"}};
+			paths.add(key);
+			return {error: null};
+		},
+		async list(directory, {search}) {
+			return {data: paths.has(directory + "/" + search) ? [{name: search}] : [], error: null};
+		},
+	};
+	const client = {
+		auth: {getUser: async () => ({data: {user: {id}}, error: null})},
+		async rpc(name, args) {
+			assert.equal(name, "publish_announcement_v4");
+			calls.push(args);
+			return calls.length === 1 ? {error: {code: "", message: "Failed to fetch"}} :
+				{data: {...receipt, idempotent: true}, error: null};
+		},
+	};
+	const load = sourceLoader({
+		"@/lib/supabase/admin": {createAdminClient: () => ({storage: {from: () => bucket}})},
+		"next/cache": {revalidatePath: path => refreshed.push(path)},
+		"@/features/auth/server/queries": {getAuthenticatedViewer: async () => ({registeredAt: null})},
+		"@/lib/supabase/server": {createClient: async () => client},
+		"@/features/pubblica-annuncio/server/validation": {
+			parsePublishPayload: () => ({profileType, submissionId: group, announcementType: "annuncio_torneo_evento",
+				announcementLocations: [], contacts: {}, extras: {}, newsletterSubscribed: true}),
+			PublishPayloadError: class extends Error {
+				constructor(message, step) { super(message); this.step = step; }
+			},
+		},
+	});
+	const form = new FormData();
+	form.set("payload", "{}");
+	form.set("image", new File([images["image/jpeg"]], "staff.jpg", {type: "image/jpeg"}));
+	const submit = load("apps/web/src/features/pubblica-annuncio/server/actions.ts").publishAnnouncement;
+	assert.equal((await submit(form)).step, 1);
+	profileType = "torneo-evento";
+	assert.equal((await submit(form)).step, 3);
+	assert.equal(calls.length, 0);
+	uploadAvailable = true;
+	assert.equal((await submit(form)).status, "error");
+	assert.equal(refreshed.length, 0);
+	const retry = await submit(form);
+	assert.equal(retry.idempotent, true);
+	assert.equal(retry.publicationId, group);
+	assert.deepEqual(calls[0], calls[1]);
+	assert.equal(calls[1].p_payload.newsletter_subscribed, true);
+	assert.equal(paths.size, 1);
+	assert.equal(refreshed.length, 6);
 });
 
 test("group confirmation rejects non-member IDs before loading any announcement", async () => {
@@ -210,4 +274,41 @@ test("final wizard shows every search area once with a dynamic regional announce
 		if (selectedRegions.length > 1) assert.ok(html.includes(`Questo invio creerà <strong>${selectedRegions.length} annunci separati</strong>, uno per regione.`));
 		else assert.doesNotMatch(html, /Questo invio creerà/);
 	}
+});
+
+test("registration and publication actions hide the identity state before verifying an email", async () => {
+	const responses = {registration:[],publication:[]};
+	for (const status of ["new_email","registered","signup_pending","recovery_required"]) {
+		const load = sourceLoader({
+			"@/features/auth/server/queries":{getAuthenticatedViewer:async()=>null},
+			"@/features/registrati/server/email-identity":{getRegistrationEmailIdentity:async()=>({status,authUserId:id}),setAuthEmailFlow:async()=>{}},
+			"@/lib/supabase/admin":{createAdminClient:()=>({rpc:async()=>({data:{status:"allowed",retryAt:"2026-12-05T12:00:00Z"}})})},
+			"@/lib/supabase/server":{createClient:async()=>({auth:{signInWithOtp:async()=>({error:null})}})},
+		});
+		const input={email:"fixture@example.test",submissionId:id};
+		responses.registration.push(await load("apps/web/src/features/registrati/server/actions.ts").requestRegistrationEmailRecovery(input));
+		responses.publication.push(await load("apps/web/src/features/pubblica-annuncio/server/actions.ts").requestPublishEmailOtp(input));
+	}
+	for (const group of Object.values(responses)) {
+		assert.equal(group[0].status,"sent");
+		for (const reply of group) assert.deepEqual(reply,group[0]);
+	}
+});
+
+test("registration renders the code request before password and invite fields", () => {
+	const load=sourceLoader({
+		"@/features/auth/server/actions":{signUpWithPassword:async()=>({})},
+		"@/features/registrati/server/actions":{},
+		"@/features/profilo/ProfileDetailsForm":{default:()=>null,__esModule:true},
+		"@/features/inviti/InvitationCodeInfoDialog":{default:()=>null,__esModule:true},
+		"@/features/profilo/ComingSoonBadge":{default:()=>null,__esModule:true},
+	});
+	const Form=load("apps/web/src/features/registrati/Registrati.tsx").default;
+	const render=existingSessionEmail=>renderToStaticMarkup(React.createElement(Form,{nextPath:"/",existingSessionEmail,initialInviteCode:""}));
+	const first=render(null);
+	assert.match(first,/Richiedi codice/);
+	assert.doesNotMatch(first,/id="registration-password"|id="registration-invite-code"/);
+	const verified=render("fixture@example.test");
+	assert.match(verified,/id="registration-password"/);
+	assert.match(verified,/id="registration-invite-code"/);
 });

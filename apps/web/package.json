@@ -40,7 +40,10 @@
     "tw-animate-css": "^1.4.0",
     "zustand": "^5.0.14",
     "@bacheca/database": "0.1.0",
-    "@bacheca/announcements": "0.1.0"
+    "@bacheca/announcements": "0.1.0",
+    "@bacheca/backend": "0.1.0",
+    "@bacheca/domain": "0.1.0",
+    "@bacheca/ui": "0.1.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",

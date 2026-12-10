@@ -1,3 +1,4 @@
+import {logFailure} from "@/server/diagnostics";
 import {scopedProfileImageUrl} from "@/features/profilo/profile-image";
 import "server-only";
 
@@ -86,7 +87,7 @@ export const getAuthenticatedViewer = cache(async (): Promise<AuthenticatedViewe
 		.maybeSingle();
 
 	if (publicUserError) {
-		console.error("[auth] Public user lookup failed", {code: publicUserError.code});
+		logFailure("auth", "PUBLIC_USER_LOOKUP_FAILED");
 		return null;
 	}
 
@@ -103,7 +104,7 @@ export const getAuthenticatedViewer = cache(async (): Promise<AuthenticatedViewe
 			.eq("nascosto", false)
 			.maybeSingle();
 		if (profileError) {
-			console.error("[auth] Profile avatar lookup failed", {code: profileError.code});
+			logFailure("auth", "PROFILE_AVATAR_LOOKUP_FAILED");
 		} else {
 			profileAvatarUrl = profile ? scopedProfileImageUrl(profile.uuid, "main", profile.link_foto_profilo?.trim() || null) : null;
 		}

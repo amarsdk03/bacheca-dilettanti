@@ -1,5 +1,6 @@
 import "server-only";
 
+import {MAX_IMAGE_PIXELS} from "@bacheca/announcements/features/pubblica-annuncio/server/media-validation";
 import sharp from "sharp";
 
 import {PROFILE_IMAGE_MAX_SOURCE_BYTES, PROFILE_IMAGE_OUTPUT_SIZE,} from "@/features/profilo/profile-image";
@@ -14,9 +15,9 @@ export async function optimizeProfileImage(file: File) {
 
 	try {
 		const source = Buffer.from(await file.arrayBuffer());
-		const image = sharp(source, {limitInputPixels: 40_000_000, failOn: "warning"});
+		const image = sharp(source, {limitInputPixels: MAX_IMAGE_PIXELS, failOn: "warning"});
 		const metadata = await image.metadata();
-		if (!metadata.width || !metadata.height || !["jpeg", "png", "webp"].includes(metadata.format ?? "")) {
+		if (!metadata.width || !metadata.height || metadata.width * metadata.height * (metadata.pages ?? 1) > MAX_IMAGE_PIXELS || "image/" + metadata.format !== file.type || source.byteLength !== file.size) {
 			throw new Error("INVALID_PROFILE_IMAGE");
 		}
 		const output = await image

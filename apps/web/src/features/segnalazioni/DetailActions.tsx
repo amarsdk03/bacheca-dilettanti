@@ -119,6 +119,9 @@ export default function DetailActions({href, target, interaction, interestTarget
 		setReportOpen(false);
 		toast.add({
 			title: state.message,
+			description: state.status === "rate_limited" && state.retryAt
+				? "Puoi riprovare dal " + new Intl.DateTimeFormat("it-IT", {dateStyle: "short", timeStyle: "short"}).format(new Date(state.retryAt))
+				: undefined,
 			type: state.status === "success" ? "success" : "warning",
 		});
 	}, []);

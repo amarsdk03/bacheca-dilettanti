@@ -24,6 +24,7 @@ function sourceLoader(overrides = {}) {
         const base=path.join(root,"packages/announcements/src",name);
         return load([base,base+".ts",base+".tsx"].find(existsSync));
       }
+      if (specifier.startsWith("@bacheca/ui/")) return load(require.resolve(specifier));
       if (!specifier.startsWith("@/") && !specifier.startsWith(".")) return require(specifier);
 			const base = specifier.startsWith("@/") ? path.join(root, "apps/web/src", specifier.slice(2)) : path.resolve(path.dirname(file), specifier);
 			return load([base, `${base}.ts`, `${base}.tsx`].find(candidate => existsSync(candidate)));
@@ -298,7 +299,10 @@ function wizardHarness() {
 	const Details = () => null;
 	const Selector = () => null;
 	const Confirmation = () => null;
+	const Tabs = () => null;
+	const tabs = sourceLoader()("apps/web/src/components/ui/tabs.tsx");
 	const wizardLoader = sourceLoader({react: hooks,
+		"@/components/ui/tabs": {...tabs, Tabs},
 		"@/features/pubblica-annuncio/components/AnnouncementDetailsForm": {default: Details, PrivateContactFields, __esModule: true},
 		"@/features/pubblica-annuncio/components/PublishProfileStep": {default: ProfileStep, __esModule: true},
 		"@/features/pubblica-annuncio/components/SelezionaTipologiaAnnuncio": {default: Selector, __esModule: true},
@@ -319,7 +323,7 @@ function wizardHarness() {
 		}
 		return null;
 	};
-	return {Wrapper, session, find, PrivateContactFields, ProfileStep, Details, Selector, Confirmation};
+	return {Wrapper, session, find, PrivateContactFields, ProfileStep, Details, Selector, Confirmation, Tabs};
 }
 
 test("changing profile or team subtype discards unsaved social and announcement data while step changes preserve them", () => {
@@ -378,5 +382,36 @@ test("changing profile or team subtype discards unsaved social and announcement 
 		assert.notEqual(wrapper.render().key, restoredKey, "cached route cleanup resets the next visit");
 	} finally {
 		globalThis.window = previousWindow;
+	}
+});
+
+test("opening announcement details from the wizard tab initializes the same draft as Continue", () => {
+	const oldWindow = globalThis.window;
+	globalThis.window = {addEventListener() {}, removeEventListener() {}, scrollTo() {}};
+	try {
+		const harness = wizardHarness();
+		const wrapper = harness.session(harness.Wrapper, {authenticated: false, registered: false, initialEmail: "", profileContext: null});
+		const element = wrapper.render();
+		const form = harness.session(element.type, element.props);
+		const component = type => harness.find(form.render(), type).props;
+		component(harness.Selector).onTipologiaChangeAction("torneo-evento");
+		component(harness.Selector).onContinueAction();
+		component(harness.ProfileStep).onChange("torneo-evento", "nome_organizzazione", "Tornei fixture");
+		component(harness.ProfileStep).onChange("torneo-evento", "tipologie_sport", ["Calcio a 11"]);
+		const locations = [{regione: "Lazio", citta: "Roma"}];
+		component(harness.ProfileStep).onLocationsChange("torneo-evento", locations);
+		component(harness.PrivateContactFields).onContactsChange({email: "tornei@example.test", phone: "", contactRole: ""});
+		component(harness.Tabs).onValueChange("tab-3");
+		assert.equal(component(harness.Tabs).value, "tab-3");
+		assert.deepEqual(component(harness.Details).locations, locations);
+		assert.deepEqual(component(harness.Details).drafts.torneoEvento.tipologie_sport, ["Calcio a 11"]);
+
+		const editedLocations = [{regione: "Toscana", citta: "Firenze"}];
+		component(harness.Details).onLocationsChange(editedLocations);
+		component(harness.Tabs).onValueChange("tab-2");
+		component(harness.Tabs).onValueChange("tab-3");
+		assert.deepEqual(component(harness.Details).locations, editedLocations);
+	} finally {
+		globalThis.window = oldWindow;
 	}
 });

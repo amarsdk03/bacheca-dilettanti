@@ -6,7 +6,7 @@ import { FIXTURE_EMAIL, FIXTURE_PASSWORD } from "./session-fixture.mjs";
 const SECTIONS = ["Home", "Annunci", "Segnalazioni", "Utenti", "Profili", "Codici invito", "Pagamenti", "Promo e crediti", "Distribuzione", "Statistiche", "Registro attività", "Integrazioni", "Versioni sito web"];
 const FUTURE = [["segnalazioni", "Segnalazioni"], ["utenti", "Utenti"], ["profili", "Profili"], ["codici-invito", "Codici invito"],
   ["pagamenti", "Pagamenti"], ["promo-e-crediti", "Promo e crediti"], ["distribuzione", "Distribuzione"], ["statistiche", "Statistiche"],
-  ["integrazioni", "Integrazioni"], ["versioni-sito-web", "Versioni sito web"]];
+  ["integrazioni", "Integrazioni"]];
 const COOKIE_NAMES = "document.cookie.split(';').map(c=>c.trim().split('=')[0]).filter(n=>n.startsWith('bacheca-admin-auth-token'))";
 
 export async function checkSession({ cli, pageId, evaluate, uid, waitFor, key, fillForm, navigate, fixture, workspace, record, details }) {
@@ -87,7 +87,12 @@ export async function checkSession({ cli, pageId, evaluate, uid, waitFor, key, f
     await waitFor(`() => location.pathname===${JSON.stringify("/" + slug)} && document.querySelector('h1')?.textContent===${JSON.stringify(title)} && document.body.textContent.includes('Tranquillo Gabbo, ti prometto che questa sezione arriverà molto presto')`);
     assert.equal(await evaluate("() => !!document.querySelector('h1 svg') && document.body.textContent.includes('Presto in arrivo…') && document.querySelectorAll('nav a[aria-current=page]').length===1"), true);
   }
-  record("all-10-coming-soon-pages-title-icon-description");
+  record("coming-soon-pages-title-icon-description");
+
+  await click('link "Versioni sito web"');
+  await waitFor("() => location.pathname==='/versioni-sito-web' && document.querySelector('h1')?.textContent==='Versioni sito web' && !!document.querySelector('#version-search')");
+  assert.equal(await evaluate("() => document.querySelector('nav a[aria-current=page]')?.getAttribute('href')"), "/versioni-sito-web");
+  record("website-versions-opens-catalog-from-sidebar");
 
   await cli(["emulate", pageId, "--viewport", "390x844x1,mobile,touch"]);
   await trigger(); await waitFor("() => !!document.querySelector('[role=dialog] nav')");

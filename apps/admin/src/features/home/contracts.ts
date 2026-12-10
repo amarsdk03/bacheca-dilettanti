@@ -2,7 +2,7 @@ import type {AuditListResult} from "../audit/read-contracts";
 
 export const HOME_METRICS = ["users", "announcements", "pending", "profits"] as const;
 export type HomeMetric = typeof HOME_METRICS[number];
-export const HOME_PROFILE_TYPES = ["giocatore", "squadra", "staff-sportivo", "arbitro", "torneo-evento", "campi-impianti-sportivi", "servizi-consulenze", "creators"] as const;
+export {PROFILE_TYPES as HOME_PROFILE_TYPES} from "@bacheca/domain/profiles";
 export const HOME_AGE_BUCKETS = ["0_2", "3_7", "8_30", "over_30", "unknown"] as const;
 export type HomeSummary = { asOf: string; users: number; announcements: number; pending: number; profits: { available: false } };
 export type HomeDistribution = { key: string; count: number }[];

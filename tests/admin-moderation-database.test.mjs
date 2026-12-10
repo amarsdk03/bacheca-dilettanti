@@ -88,11 +88,18 @@ test("Admin moderation on synthetic PostgreSQL", async (t) => {
   });
   await t.test("Unicode and numeric bounds agree with JS without making malformed content approvable", async () => {
     assert.equal((await db.query("select private.admin_utf16_length_v1('a😀') as n")).rows[0].n, 3);
-    await fresh(12040, { type: "annuncio_squadra_cerca_staff" });
-    await db.query("update public.annuncio_squadra_cerca_staff set requisiti=$2,compenso_mensile=1e400::numeric where uuid_annuncio=$1", [id(12040), "😀".repeat(3000)]);
-    const d = await h.detail(id(12040)); assert(!d.complete); assert(!d.moderation.capabilities.approve.allowed);
-    assert.equal(d.content.fields.compenso_mensile, null); assert.equal(d.content.fields.requisiti, null);
-    assert.equal((await h.moderate(id(12040), "reject", d.contentFingerprint, "Dati da correggere")).status, "ok");
+    // Widen the fixture column to exercise projection of a value outside bigint and JS range.
+    await db.exec("alter table public.annuncio_squadra_cerca_staff alter column compenso_mensile type numeric");
+    try {
+      await fresh(12040, { type: "annuncio_squadra_cerca_staff" });
+      await db.query("update public.annuncio_squadra_cerca_staff set requisiti=$2,compenso_mensile=1e400::numeric where uuid_annuncio=$1", [id(12040), "😀".repeat(3000)]);
+      const d = await h.detail(id(12040)); assert(!d.complete); assert(!d.moderation.capabilities.approve.allowed);
+      assert.equal(d.content.fields.compenso_mensile, null); assert.equal(d.content.fields.requisiti, null);
+      assert.equal((await h.moderate(id(12040), "reject", d.contentFingerprint, "Dati da correggere")).status, "ok");
+    } finally {
+      await db.query("update public.annuncio_squadra_cerca_staff set compenso_mensile=null where uuid_annuncio=$1", [id(12040)]);
+      await db.exec("alter table public.annuncio_squadra_cerca_staff alter column compenso_mensile type bigint");
+    }
   });
   await t.test("Admin role/session revocation is checked again at mutation", async () => {
     const d = await fresh(1205); await db.query("delete from auth.sessions where id=$1", [actor.sessionId]);

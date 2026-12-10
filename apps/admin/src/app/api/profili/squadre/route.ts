@@ -1,8 +1,9 @@
 import {type NextRequest, NextResponse} from "next/server";
+import type {operations} from "../../../../../../../contracts/http/generated/admin";
 import {createClient} from "@/lib/supabase/server";
 import {createPublicProfileLookupClient} from "@/lib/supabase/public-profile-lookup";
 import {verifyAdminContext} from "@/features/auth/server/context";
-import {searchPublicTeamProfiles} from "@bacheca/announcements/features/profilo/server/public-team-profiles";
+import {searchPublicTeamProfiles} from "@bacheca/backend/public-team-profiles";
 
 export const dynamic = "force-dynamic";
 export async function GET(request:NextRequest) {
@@ -10,6 +11,7 @@ export async function GET(request:NextRequest) {
   try {
   const client=await createClient(),context=await verifyAdminContext(async()=>client);
   if(context.status!=="admin")return NextResponse.json({items:[]},{status:context.status==="unavailable"?503:403,headers});
-  return NextResponse.json({items:await searchPublicTeamProfiles(createPublicProfileLookupClient(),request.nextUrl.searchParams.get("q")??"")},{headers});}
+  const items = await searchPublicTeamProfiles(createPublicProfileLookupClient(), request.nextUrl.searchParams.get("q") ?? "");
+  return NextResponse.json({items} satisfies operations["adminSquadre"]["responses"][200]["content"]["application/json"], {headers});}
   catch {return NextResponse.json({items:[]},{status:503,headers});}
 }

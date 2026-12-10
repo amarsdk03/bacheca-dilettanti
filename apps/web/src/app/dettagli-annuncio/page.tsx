@@ -8,7 +8,7 @@ import {ExternalNavigationProvider} from "@/components/navigation/ExternalNaviga
 import JsonLd from "@/components/seo/JsonLd";
 import DettagliAnnuncioPubblico from "@/features/annunci/DettagliAnnuncioPubblico";
 import {isValidAnnouncementId, type RawAnnouncementSearchParams,} from "@/features/annunci/announcement-model";
-import {loadPublicAnnouncementDetail} from "@/features/annunci/server/queries";
+import {loadPublicAnnouncementDetail, loadPublicAnnouncementMetadata} from "@/features/annunci/server/queries";
 import {announcementPreviewNotice} from "@/features/annunci/announcement-visibility";
 import {dynamicMetadata, metadataDescription} from "@/server/metadata";
 import {announcementMetadataDescription, announcementStructuredData} from "@/server/structured-data";
@@ -29,7 +29,7 @@ export async function generateMetadata({
 	searchParams,
 }: DettagliAnnuncioPageProps): Promise<Metadata> {
 	const id = announcementId(await searchParams);
-	const result = id ? await loadDetail(id) : null;
+	const result = id ? await loadPublicAnnouncementMetadata(id) : null;
 	const canonicalPath = id
 		? `/dettagli-annuncio?${new URLSearchParams({id}).toString()}`
 		: "/dettagli-annuncio";

@@ -1,10 +1,6 @@
 "use client";
 
-import {
-	PROFESSIONAL_REGIONS_EMPTY_MESSAGE,
-	professionalLocationsAllowed
-} from "@/features/profilo/professional-regions";
-import {type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
+import {type ReactNode, useLayoutEffect, useState} from "react";
 import Link from "next/link";
 import {ClipboardPenIcon, MailCheckIcon} from "lucide-react";
 
@@ -14,44 +10,12 @@ import {Button} from "@/components/ui/button";
 import {Card, CardContent} from "@/components/ui/card";
 import {Tabs, TabsContent, TabsList, TabsTrigger} from "@/components/ui/tabs";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
-import {
-	createProfileDrafts,
-	createProfileLocations,
-	type ProfileDrafts,
-	type ProfileDraftUpdater,
-	type ProfileLocationDraft,
-	type ProfileLocations,
-} from "@/features/profilo/profile-model";
-
-import {createProfileSocialLinks, type ProfileSocialPlatform,} from "@/features/profilo/profile-social-links";
 import AnnouncementDetailsForm, {PrivateContactFields} from "@/features/pubblica-annuncio/components/AnnouncementDetailsForm";
 import ConfermaInvioAnnuncio from "@/features/pubblica-annuncio/components/ConfermaInvioAnnuncio";
 import PublishProfileStep from "@/features/pubblica-annuncio/components/PublishProfileStep";
 import SelezionaTipologiaAnnuncio from "@/features/pubblica-annuncio/components/SelezionaTipologiaAnnuncio";
-import {
-	type AnnouncementContacts,
-	type AnnouncementExtras,
-	announcementRegionsAllowed,
-	cloneProfileDrafts,
-	cloneProfileLocations,
-	cloneProfileSocialLinks,
-	createAnnouncementDetailsDrafts,
-	getContactErrors,
-	getAnnouncementDetail,
-	getAnnouncementValidationErrors,
-	getDatabaseAnnouncementType,
-	getProfileValidationErrors,
-	isPublishableProfileType,
-	isTeamAnnouncementSubtype,
-	PROFESSIONAL_AREA_ERROR,
-	PUBLISH_PAYLOAD_VERSION,
-	type PublishableProfileType,
-	type PublishAnnouncementPayload,
-	type PublishProfileContext,
-	type TeamAnnouncementSubtype,
-} from "@/features/pubblica-annuncio/publish-model";
-import {normalizeFacilityOpeningHours} from "@/features/pubblica-annuncio/publish-field-validation";
-import {getAnnouncementImageError} from "@/features/pubblica-annuncio/types/announcementExtras";
+import type {PublishProfileContext} from "./publish-model";
+import {usePublicationWizard} from "./usePublicationWizard";
 import {Checkbox} from "@/components/ui/checkbox";
 import {getMinorContactNotice} from "@bacheca/announcements/features/pubblica-annuncio/minor-contact-notice";
 
@@ -99,254 +63,18 @@ function PublishAnnouncementForm({
 	registered,
 	profileContext,
 }: PubblicaAnnuncioProps) {
-	const [step, setStep] = useState(1);
-	const [profileType, setProfileType] = useState<PublishableProfileType | "">("");
-	const [teamSubtype, setTeamSubtype] = useState<TeamAnnouncementSubtype | null>(null);
-	const [profileDrafts, setProfileDrafts] = useState<ProfileDrafts>(() => (
-		registered && profileContext ? cloneProfileDrafts(profileContext.drafts) : createProfileDrafts()
-	));
-	const [profileLocations, setProfileLocations] = useState<ProfileLocations>(() => (
-		registered && profileContext ? cloneProfileLocations(profileContext.locations) : createProfileLocations()
-	));
-	const [profileSocialLinks, setProfileSocialLinks] = useState(() => (
-		registered && profileContext ? cloneProfileSocialLinks(profileContext.socialLinks) : createProfileSocialLinks()
-	));
-	const [announcementDrafts, setAnnouncementDrafts] = useState(createAnnouncementDetailsDrafts);
-	const [announcementTitle, setAnnouncementTitle] = useState("");
-	const [announcementLocations, setAnnouncementLocations] = useState<ProfileLocationDraft[]>([]);
-	const [contacts, setContacts] = useState<AnnouncementContacts>({email: "", phone: "", contactRole: ""});
-	const [saveContacts, setSaveContacts] = useState(false);
-	const contactErrors = getContactErrors(contacts);
-	const [extras, setExtras] = useState<AnnouncementExtras>({genericLink: ""});
-	const [announcementImage, setAnnouncementImage] = useState<File | null>(null);
-	const [announcementImagePreviewUrl, setAnnouncementImagePreviewUrl] = useState<string | null>(null);
-	const announcementImagePreviewUrlRef = useRef<string | null>(null);
-	const [profileUnlocked, setProfileUnlocked] = useState(false);
-	const [submissionId, setSubmissionId] = useState(() => globalThis.crypto.randomUUID());
-	const [profileValidationVisible, setProfileValidationVisible] = useState(false);
-	const [announcementValidationVisible, setAnnouncementValidationVisible] = useState(false);
-	const profileLocationSnapshot = useRef<string | null>(null);
-	const enabledProfileTypes = registered ? profileContext?.enabledProfileTypes ?? [] : [];
-	const authorizedRestrictedProfileTypes = registered ? profileContext?.authorizedRestrictedProfileTypes ?? [] : [];
-	const profileDirty = Boolean(
-		registered
-		&& profileContext
-		&& profileType
-		&& JSON.stringify({
-			draft: profileDrafts[profileType],
-			locations: profileLocations[profileType],
-			socialLinks: profileSocialLinks[profileType],
-		}) !== JSON.stringify({
-			draft: profileContext.drafts[profileType],
-			locations: profileContext.locations[profileType],
-			socialLinks: profileContext.socialLinks[profileType],
-		}),
-	);
-	const imageError = getAnnouncementImageError(announcementImage);
-
-	const professionalRegions = profileContext?.professionalRegions ?? [];
-	const allProfileValidationErrors = profileType
-		? getProfileValidationErrors(profileType, profileDrafts, profileLocations)
-		: {};
-	const profileValidationErrors = registered && (!profileUnlocked || !profileDirty)
-		? {...allProfileValidationErrors, nationality: undefined}
-		: allProfileValidationErrors;
-	if (profileType === "servizi-consulenze" && !professionalLocationsAllowed(profileLocations[profileType], professionalRegions)) {
-		profileValidationErrors.locations = professionalRegions.length === 0 ? PROFESSIONAL_REGIONS_EMPTY_MESSAGE : PROFESSIONAL_AREA_ERROR;
-	}
-	const profileValidationMessage = profileType
-		? Object.values({...profileValidationErrors, ...contactErrors}).find(Boolean) ?? null
-		: "Seleziona una tipologia di profilo.";
-	const announcementValidationErrors = profileType
-		? getAnnouncementValidationErrors(profileType, teamSubtype, announcementDrafts, announcementLocations, contacts, extras, announcementTitle)
-		: {};
-	const allowedAnnouncementRegions = profileType === "servizi-consulenze"
-		? professionalRegions
-		: undefined;
-	if (allowedAnnouncementRegions && !announcementRegionsAllowed(announcementLocations, allowedAnnouncementRegions)) {
-		announcementValidationErrors.locations = PROFESSIONAL_AREA_ERROR;
-	}
-	const announcementValidationMessage = profileType
-		? Object.values(announcementValidationErrors).find(Boolean) ?? null
-		: "Seleziona una tipologia di profilo.";
-	const step1Valid = profileType !== "" && (profileType !== "squadra" || teamSubtype !== null);
-	const step2Valid = step1Valid && profileValidationMessage === null;
-	const step3Valid = step2Valid && announcementValidationMessage === null && imageError === null;
+	const {
+		step, step1Valid, step2Valid, step3Valid, goToStep, handleTabChange,
+		handleProfileTypeChange, handleTeamSubtypeChange, prepareAnnouncementStep, continueToConfirmation,
+		profileType, teamSubtype, enabledProfileTypes, authorizedRestrictedProfileTypes, submissionId,
+		profileDrafts, profileLocations, profileSocialLinks, profileUnlocked, setProfileUnlocked,
+		professionalRegions, updateProfileDraft, updateProfileLocations, updateProfileSocialLinks, profileValidationErrors,
+		contacts, setContacts, contactErrors, saveContacts, setSaveContacts,
+		allowedAnnouncementRegions, announcementDrafts, setAnnouncementDrafts, announcementTitle, setAnnouncementTitle,
+		announcementLocations, setAnnouncementLocations, extras, setExtras,
+		announcementImage, announcementImagePreviewUrl, updateAnnouncementImage, announcementValidationErrors, payload,
+	} = usePublicationWizard(registered, profileContext);
 	const tooltipResetKey = `${profileType}:${teamSubtype ?? ""}`;
-
-	const payload = useMemo<PublishAnnouncementPayload | null>(() => {
-		if (!profileType) return null;
-		const announcementType = getDatabaseAnnouncementType(profileType, teamSubtype);
-		const draftDetail = getAnnouncementDetail(profileType, teamSubtype, announcementDrafts);
-		const detail = draftDetail && profileType === "creators"
-			? {...draftDetail, titolo_post: announcementTitle.trim() || "Annuncio creator"}
-			: draftDetail;
-		if (!announcementType || !detail) return null;
-		return {
-			version: PUBLISH_PAYLOAD_VERSION,
-			saveContacts,
-			submissionId,
-			visibility: "gratuito",
-			profileType,
-			teamSubtype,
-			anonymousProfile: registered ? null : {
-				type: profileType,
-				draft: profileDrafts[profileType],
-				locations: profileLocations[profileType],
-				socialLinks: profileSocialLinks[profileType],
-			},
-			profileUpdate: registered && profileUnlocked && profileDirty ? {
-				type: profileType,
-				draft: profileDrafts[profileType],
-				locations: profileLocations[profileType],
-				socialLinks: profileSocialLinks[profileType],
-			} : null,
-			announcement: {
-				type: announcementType,
-				title: announcementTitle,
-				detail,
-				locations: profileType === "squadra" && teamSubtype === "cerca-sponsor" ? [] : announcementLocations,
-				contacts,
-				extras,
-			},
-			consents: {dataConfirmed: false, termsAccepted: false, privacyAccepted: false, newsletterSubscribed: false},
-		};
-	}, [announcementDrafts, announcementLocations, announcementTitle, contacts, saveContacts, extras, profileDirty, profileDrafts, profileLocations, profileSocialLinks, profileType, profileUnlocked, registered, submissionId, teamSubtype]);
-
-	const scrollToTop = () => window.scrollTo({top: 0, behavior: "smooth"});
-	const updateAnnouncementImage = (image: File | null) => {
-		if (announcementImagePreviewUrlRef.current) URL.revokeObjectURL(announcementImagePreviewUrlRef.current);
-		const nextPreviewUrl = image ? URL.createObjectURL(image) : null;
-		announcementImagePreviewUrlRef.current = nextPreviewUrl;
-		setAnnouncementImagePreviewUrl(nextPreviewUrl);
-		setAnnouncementImage(image);
-	};
-
-	useEffect(() => () => {
-		if (announcementImagePreviewUrlRef.current) URL.revokeObjectURL(announcementImagePreviewUrlRef.current);
-	}, []);
-
-	const goToStep = (nextStep: number) => {
-		setStep(nextStep);
-		scrollToTop();
-	};
-
-	const handleTabChange = (value: string) => {
-		const targetStep = Number(value.replace("tab-", ""));
-		if (targetStep === 2 && !step1Valid) return;
-		if (targetStep === 3 && !step2Valid) return;
-		if (targetStep === 4 && !step3Valid) return;
-		goToStep(targetStep);
-	};
-
-	const handleProfileTypeChange = (value: string) => {
-		if (!isPublishableProfileType(value)) return;
-		if (registered && !enabledProfileTypes.includes(value)) return;
-		if (value === profileType) return;
-		resetCompilation(value);
-		setProfileType(value);
-		setTeamSubtype(null);
-	};
-
-	const resetCompilation = (nextType = profileType) => {
-		setProfileDrafts(registered && profileContext ? cloneProfileDrafts(profileContext.drafts) : createProfileDrafts());
-		setProfileLocations(registered && profileContext ? cloneProfileLocations(profileContext.locations) : createProfileLocations());
-		setProfileSocialLinks(registered && profileContext ? cloneProfileSocialLinks(profileContext.socialLinks) : createProfileSocialLinks());
-		setAnnouncementDrafts(createAnnouncementDetailsDrafts());
-		setAnnouncementTitle("");
-		setContacts((nextType && profileContext?.contactDefaults?.[nextType]) || {email: "", phone: "", contactRole: ""});
-		setSaveContacts(false);
-		setExtras({genericLink: ""});
-		updateAnnouncementImage(null);
-		setSubmissionId(globalThis.crypto.randomUUID());
-		setStep(1);
-		setProfileValidationVisible(false);
-		setAnnouncementValidationVisible(false);
-		setProfileUnlocked(false);
-		setAnnouncementLocations([]);
-		profileLocationSnapshot.current = null;
-	};
-
-	const updateProfileDraft: ProfileDraftUpdater = (type, field, value) => {
-		setProfileDrafts((previous) => ({
-			...previous,
-			[type]: {...previous[type], [field]: value},
-		}) as ProfileDrafts);
-	};
-
-	const updateProfileLocations = (type: PublishableProfileType, value: ProfileLocationDraft[]) => {
-		setProfileLocations((previous) => ({...previous, [type]: value}));
-	};
-
-	const updateProfileSocialLinks = (type: PublishableProfileType, platform: ProfileSocialPlatform, value: string) => {
-		setProfileSocialLinks((previous) => ({
-			...previous,
-			[type]: {...previous[type], [platform]: value},
-		}));
-	};
-
-	const prepareAnnouncementStep = () => {
-		if (!profileType || profileValidationMessage) {
-			setProfileValidationVisible(true);
-			return;
-		}
-
-		const sourceLocations = profileType === "campi-impianti-sportivi"
-			? profileLocations[profileType].slice(0, 1)
-			: profileLocations[profileType];
-		const nextSnapshot = JSON.stringify(sourceLocations);
-		if (profileLocationSnapshot.current !== nextSnapshot) {
-			if (profileType !== "servizi-consulenze" || profileLocationSnapshot.current === null) {
-				setAnnouncementLocations(structuredClone(sourceLocations));
-			}
-			profileLocationSnapshot.current = nextSnapshot;
-		}
-
-		setAnnouncementDrafts((previous) => {
-			if (profileType === "giocatore" && previous.giocatore.categorie_ricercate.length === 0) {
-				return {
-					...previous,
-					giocatore: {
-						...previous.giocatore,
-						categorie_ricercate: [...(profileDrafts.giocatore.categorie_ricercate ?? [])],
-					},
-				};
-			}
-			if (profileType === "torneo-evento" && previous.torneoEvento.tipologie_sport.length === 0) {
-				return {
-					...previous,
-					torneoEvento: {...previous.torneoEvento, tipologie_sport: [...(profileDrafts["torneo-evento"].tipologie_sport ?? [])]},
-				};
-			}
-			if (profileType === "campi-impianti-sportivi") {
-				const facility = profileDrafts["campi-impianti-sportivi"];
-				const openingHours = normalizeFacilityOpeningHours(facility.orari);
-				return {
-					...previous,
-					campoImpianto: {
-						...previous.campoImpianto,
-						tipologie_sport: previous.campoImpianto.tipologie_sport.length === 0 ? [...(facility.tipologie_sport ?? []).slice(0, 1)] : previous.campoImpianto.tipologie_sport,
-						orari: previous.campoImpianto.orari.length === 0 && openingHours ? openingHours : previous.campoImpianto.orari,
-						costo_partenza: previous.campoImpianto.costo_partenza || (facility.costo_partenza === null ? "" : String(facility.costo_partenza)),
-						servizi_inclusi: previous.campoImpianto.servizi_inclusi || facility.servizi_inclusi || "",
-						indirizzo: previous.campoImpianto.indirizzo || facility.indirizzo || "",
-					},
-				};
-			}
-			return previous;
-		});
-		setProfileValidationVisible(false);
-		goToStep(3);
-	};
-
-	const continueToConfirmation = () => {
-		if (announcementValidationMessage || imageError) {
-			setAnnouncementValidationVisible(true);
-			return;
-		}
-		setAnnouncementValidationVisible(false);
-		goToStep(4);
-	};
 
 	return (
 		<GradientBackground className="min-h-screen bg-muted/30 py-16">
@@ -412,11 +140,7 @@ function PublishAnnouncementForm({
 									tipologia={profileType}
 									sottotipologia={teamSubtype ?? ""}
 									onTipologiaChangeAction={handleProfileTypeChange}
-									onSottotipologiaChangeAction={(value) => {
-										if (!isTeamAnnouncementSubtype(value) || value === teamSubtype) return;
-										resetCompilation();
-										setTeamSubtype(value);
-									}}
+									onSottotipologiaChangeAction={handleTeamSubtypeChange}
 									onContinueAction={() => goToStep(2)}
 									registered={registered}
 										enabledProfileTypes={enabledProfileTypes}
@@ -443,11 +167,11 @@ function PublishAnnouncementForm({
 										onLocationsChange={updateProfileLocations}
 										socialLinks={profileSocialLinks[profileType]}
 										onSocialLinksChange={(platform, value) => updateProfileSocialLinks(profileType, platform, value)}
-										errors={profileValidationVisible ? profileValidationErrors : {}}
+										errors={profileValidationErrors}
 									/>
 								)}
 								{profileType && <PrivateContactFields contacts={contacts} onContactsChange={setContacts}
-									showMinorContactNotice={getMinorContactNotice(profileType, profileDrafts)} errors={profileValidationVisible ? contactErrors : {}} />}
+									showMinorContactNotice={getMinorContactNotice(profileType, profileDrafts)} errors={contactErrors} />}
 								{profileType && registered && (
 									<label className="flex items-center gap-3">
 										<Checkbox checked={saveContacts} onCheckedChange={setSaveContacts} />
@@ -486,7 +210,7 @@ function PublishAnnouncementForm({
 										onExtrasChange={setExtras}
 										image={announcementImage}
 										onImageChange={updateAnnouncementImage}
-										errors={announcementValidationVisible ? announcementValidationErrors : {}}
+										errors={announcementValidationErrors}
 									/>
 								)}
 								<div className="flex justify-between gap-3">

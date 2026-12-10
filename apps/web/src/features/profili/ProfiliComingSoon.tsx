@@ -16,7 +16,7 @@ const DIRECTORY_DESCRIPTIONS: Record<ProfileType, string> = {
 // Vista informativa temporanea: la directory completa rimane in Profili.tsx.
 export default function ProfiliComingSoon() {
 	return (
-		<main id="main-content" className="bg-background px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+		<div className="bg-background px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
 			<section className="mx-auto flex max-w-6xl flex-col gap-10" aria-labelledby="profiles-coming-soon-title">
 				<header className="mx-auto flex max-w-2xl flex-col gap-4 text-center">
 					<p className="text-sm font-semibold text-brand-indigo">Presto in arrivo...</p>
@@ -42,6 +42,6 @@ export default function ProfiliComingSoon() {
 					))}
 				</ul>
 			</section>
-		</main>
+		</div>
 	);
 }

@@ -12,6 +12,7 @@ import {interFont, latoFont, oswaldFont} from "@/app/fonts";
 import JsonLd from "@/components/seo/JsonLd";
 import SupportBubble from "@/components/support/SupportBubble";
 import Script from "next/script";
+import SkipToContent from "@/components/navigation/SkipToContent";
 
 export const metadata: Metadata = dynamicMetadata();
 
@@ -81,9 +82,10 @@ export default function RootLayout(
 				/>
 			</head>
 			<body className="min-h-full flex flex-col">
+				<SkipToContent />
 				<JsonLd data={websiteStructuredData} />
 				<TooltipProvider>
-					<main>{children}</main>
+					<main id="contenuto-principale" tabIndex={-1}>{children}</main>
 				</TooltipProvider>
 				<Toaster />
 				<Suspense fallback={null}>

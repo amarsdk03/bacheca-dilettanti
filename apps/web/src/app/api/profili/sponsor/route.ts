@@ -1,3 +1,4 @@
+import {validStoredImage} from "@bacheca/announcements/features/pubblica-annuncio/server/media-validation";
 import {getAuthenticatedViewer} from "@/features/auth/server/queries";
 import {loadTeamSponsors} from "@/features/profilo/server/team-sponsors";
 import {isSponsorId, TEAM_SPONSOR_BUCKET} from "@/features/profilo/team-sponsors";
@@ -16,6 +17,6 @@ export async function GET(request: Request) {
 	const image = snapshot?.items.find(item => item.imageId === imageId);
 	if (!image) return missing();
 	const {data, error} = await admin.storage.from(TEAM_SPONSOR_BUCKET).download(image.imageId, {}, {cache: "no-store"});
-	if (error || !data) return missing();
+	if (error || !data || !await validStoredImage(data, image.mime)) return missing();
 	return new Response(data.stream(), {headers: {...HEADERS, "Content-Type": image.mime}});
 }

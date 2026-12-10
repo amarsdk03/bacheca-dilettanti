@@ -166,3 +166,68 @@ test("browser delivery requires explicit permission, skips history and read item
 	Notification.permission = "denied";
 	assert.equal(browser.browserNotificationStatus("one"), "denied");
 });
+
+test("the private route validates filtered pages and keeps two recipients isolated", async () => {
+	const receiver = "00000000-0000-4000-8000-000000000002";
+	const date = "2026-10-05T10:00:00.123456+00:00";
+	let current = account;
+	let corrupt = false;
+	const reads = [];
+	const follower = id => ({
+		id, type: "follower", createdAt: date, readAt: null, targetKind: "profilo",
+		actor: {label: "Giocatore", href: `/dettagli-profilo?id=${receiver}&type=giocatore`},
+		target: null, state: null, info: null, email: "private@example.test", phone: null, metadata: {private: true},
+	});
+	const rows = Array.from({length: 21}, (_, index) => follower(String(9007199254741013n - BigInt(index))));
+	const load = loader({
+		"@/features/auth/server/queries": {getAuthenticatedViewer: async () => current},
+		"@/lib/supabase/admin": {createAdminClient: () => ({rpc: async (_name, args) => {
+			reads.push(args);
+			const matching = args.p_user === userId ? rows.filter(row => !args.p_cursor_id || BigInt(row.id) < BigInt(args.p_cursor_id)) : [];
+			const items = matching.slice(0, args.p_limit);
+			const last = items.at(-1);
+			const nextCursor = items.length && matching.length > items.length ? {id: last.id, date: last.createdAt} : null;
+			if (corrupt && last) items[0] = {...items[0], actor: {label: "Injected", href: "//example.test"}};
+			return {data: {items, nextCursor, unreadCount: args.p_user === userId ? 24 : 0}, error: null};
+		}})},
+	});
+	const route = load("apps/web/src/app/api/notifiche/route.ts");
+	const {NextRequest} = require("next/server");
+	const get = params => route.GET(new NextRequest("https://example.test/api/notifiche?" + new URLSearchParams(params)));
+	const first = await get({type: "follower"});
+	assert.equal(first.status, 200);
+	assert.equal(first.headers.get("cache-control"), "private, no-store");
+	const initial = await first.json();
+	assert.equal(initial.items.length, 20);
+	assert.equal(initial.unreadCount, 24);
+	assert.deepEqual(initial.nextCursor, {id: rows[19].id, date});
+	assert.equal(initial.items[0].email, null);
+	assert.ok(!("metadata" in initial.items[0]));
+
+	const later = await (await get({type: "follower", ...initial.nextCursor})).json();
+	assert.deepEqual(later.items.map(({id}) => id), [rows[20].id]);
+	assert.equal(later.nextCursor, null);
+	assert.equal(later.unreadCount, 24);
+	assert.equal(reads.at(-1).p_cursor_date, date);
+	corrupt = true;
+	const failed = await get({type: "follower"});
+	assert.equal(failed.status, 503);
+	assert.equal(failed.headers.get("cache-control"), "private, no-store");
+	assert.ok(!("items" in await failed.json()));
+
+	current = {...account, utenteId: receiver};
+	const second = await (await get({type: "follower", user: userId})).json();
+	assert.deepEqual(second, {items: [], nextCursor: null, unreadCount: 0});
+	assert.equal(reads.at(-1).p_user, receiver);
+});
+
+test("notification writes reject an invalid global unread count", async () => {
+	let count;
+	const action = loader({
+		"@/features/auth/server/queries": {getAuthenticatedViewer: async () => account},
+		"@/lib/supabase/admin": {createAdminClient: () => ({rpc: async () => ({data: count, error: null})})},
+	})("apps/web/src/features/notifiche/server/actions.ts");
+	for (count of [-1, 0.1, "1"]) assert.ok("error" in await action.markNotificationsRead(["1"]));
+	count = 0;
+	assert.deepEqual(await action.markNotificationsRead(["1"]), {unreadCount: 0});
+});

@@ -1,0 +1,148 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '24.19.0'
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  database:
+    name: PostgreSQL 17 schema and upgrade
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare PostgreSQL 17 binaries
+        shell: bash
+        run: |
+          if [[ ! -x /usr/lib/postgresql/17/bin/initdb ]]; then
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+            sudo install -d /etc/postgresql-common/createcluster.d
+            echo 'create_main_cluster = false' | sudo tee /etc/postgresql-common/createcluster.d/b04.conf >/dev/null
+            sudo apt-get install -y --no-install-recommends postgresql-17
+          fi
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Prepare type checker and pinned Supabase CLI
+        shell: bash
+        run: |
+          node scripts/ci/assert-fixture-workspace.mjs
+          env -i PATH="$PATH" HOME="$RUNNER_TEMP" CI=true npm ci --no-audit --no-fund
+          archive="$RUNNER_TEMP/supabase-cli.tgz"
+          curl --fail --silent --show-error --location https://registry.npmjs.org/@supabase/cli-linux-x64/-/cli-linux-x64-3.4.0.tgz -o "$archive"
+          test "$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)" = "NFfuyWBEn7Dugfk2nRSA+EwiaXM5YaKJ9OGXagOD/1hxFhh2ottUjXAHJ6ISdTYEJ7PFTrSgkq1RmUEmNX8ZeQ=="
+          tar -xOzf "$archive" package/bin/supabase > "$RUNNER_TEMP/supabase"
+          chmod 700 "$RUNNER_TEMP/supabase"
+      - name: Verify bootstrap, upgrade, types and privileges on disposable clusters
+        run: env -i PATH="$PATH" HOME="$RUNNER_TEMP" python3 -IB scripts/ci/verify-db-bootstrap.py --pg-bin /usr/lib/postgresql/17/bin --supabase-cli "$RUNNER_TEMP/supabase"
+
+  checks:
+    name: Lint, types and fixture tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Confirm fixture workspace
+        run: node scripts/ci/assert-fixture-workspace.mjs
+      - name: Install from lockfile
+        run: env -i PATH="$PATH" HOME="$HOME" CI=true npm ci --no-audit --no-fund
+      - name: Confirm fixture workspace after install
+        run: node scripts/ci/assert-fixture-workspace.mjs
+      - name: Verify HTTP contracts and generated artifacts
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            npm run contracts:http:check -- --base "$(git rev-parse HEAD^1)"
+          else
+            npm run contracts:http:check
+          fi
+      - name: Lint monorepo
+        run: env -i PATH="$PATH" HOME="$HOME" CI=true NEXT_TELEMETRY_DISABLED=1 npm run lint
+      - name: Typecheck Web
+        run: env -i PATH="$PATH" HOME="$HOME" CI=true NEXT_TELEMETRY_DISABLED=1 npm run typecheck
+      - name: Typecheck Admin
+        run: env -i PATH="$PATH" HOME="$HOME" CI=true NEXT_TELEMETRY_DISABLED=1 npm run typecheck:admin
+      - name: Run Node and PGlite fixtures
+        run: env -i PATH="$PATH" HOME="$HOME" CI=true NEXT_TELEMETRY_DISABLED=1 npm test
+      - name: Report dependency advisories
+        continue-on-error: true
+        run: env -i PATH="$PATH" HOME="$HOME" CI=true npm audit --audit-level=high
+
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan pull request commits
+        if: ${{ github.event_name == 'pull_request' }}
+        shell: bash
+        run: |
+          base=$(git rev-parse HEAD^1)
+          docker run --rm --network none \
+            --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" \
+            "$GITLEAKS_IMAGE" git --redact=100 --no-banner \
+            --log-opts="--diff-merges=first-parent ${base}..HEAD" /repo
+      - name: Scan candidate commits since B01
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        shell: bash
+        run: |
+          baseline=1fbebdd0e2fbf2b98f1046a67dcee4954dfb8146
+          git merge-base --is-ancestor "$baseline" HEAD
+          docker run --rm --network none \
+            --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" \
+            "$GITLEAKS_IMAGE" git --redact=100 --no-banner \
+            --log-opts="--diff-merges=first-parent ${baseline}..HEAD" /repo
+
+  admin-browser:
+    name: Admin browser (manual)
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Confirm fixture workspace
+        run: node scripts/ci/assert-fixture-workspace.mjs
+      - name: Install from lockfile
+        run: npm ci --no-audit --no-fund
+      - name: Install pinned browser tool
+        shell: bash
+        run: |
+          tool_version=$(node --input-type=module -e 'import { TOOL_VERSION } from "./scripts/dashboard-browser/core.mjs"; console.log(TOOL_VERSION);')
+          npm install --prefix node_modules/.cache/dashboard-browser-tools --no-save --package-lock=false --ignore-scripts --no-audit --no-fund "chrome-devtools-mcp@$tool_version"
+      - name: Check Admin access and guards with local fixtures
+        run: npm run test:browser:admin

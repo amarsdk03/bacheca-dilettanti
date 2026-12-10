@@ -1,7 +1,7 @@
 import "server-only";
 
-import sharp from "sharp";
-import {detectAnnouncementImageMime} from "@bacheca/announcements/features/pubblica-annuncio/types/announcementExtras";
+
+import {validUpload} from "@bacheca/announcements/features/pubblica-annuncio/server/media-validation";
 import {
 	parseTeamSponsorSnapshot, sponsorImageError, TEAM_SPONSOR_BUCKET, type TeamSponsorSave,
 } from "@/features/profilo/team-sponsors";
@@ -32,9 +32,7 @@ export async function verifyTeamSponsorImages(admin: AdminClient, authId: string
 			throw new Error("INVALID_TEAM_SPONSOR_IMAGE");
 		}
 		const bytes = Buffer.from(await file.arrayBuffer());
-		if (detectAnnouncementImageMime(bytes) !== mime) throw new Error("INVALID_TEAM_SPONSOR_IMAGE");
-		const metadata = await sharp(bytes).metadata().catch(() => null);
-		if (!metadata?.width || !metadata.height || "image/" + metadata.format !== mime) throw new Error("INVALID_TEAM_SPONSOR_IMAGE");
+		if (!await validUpload(bytes, mime)) throw new Error("INVALID_TEAM_SPONSOR_IMAGE");
 		return id;
 	}));
 }

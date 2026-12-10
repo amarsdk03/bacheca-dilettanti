@@ -31,12 +31,12 @@ import {readDistributionChannels, readDistributionDetail, saveDistribution} from
 import {
 	type Channel,
 	type DetailInput,
+	type DistributionDetail,
 	type FailureStatus,
 	messageLinkError,
 	type Result,
 	type SaveInput
 } from "../contracts";
-import type {DistributionDetail} from "../server/service";
 
 export const FAILURE:Record<FailureStatus,string>={invalid:"Controlla i campi e il link del canale.",denied:"La sessione non è più autorizzata.",not_found:"Pubblicazione non disponibile.",not_allowed:"Canale archiviato o annuncio non pubblico: puoi consultare lo storico.",conflict:"I dati sono cambiati. Conserva il testo e ricarica prima di salvare.",unavailable:"Esito non verificabile. I campi sono conservati: riprova senza modificarli per recuperare la ricevuta.",source_exists:"L’annuncio proviene già da questo canale. Usa Ricondividi per una nuova pubblicazione.",confirmation_required:"Conferma la rimozione della pubblicazione registrata."};
 
@@ -45,7 +45,7 @@ export function useDistributionExit(dirty:boolean){const {setTransientDirty}=use
 function MessageForm({data,channels,channelId,onChannel,changed,onSave,onClose,busyChanged}: {data:DistributionDetail;channels:Channel[];channelId:string;onChannel:(id:string)=>void;changed:(dirty:boolean)=>void;onSave:()=>void;onClose:()=>void;busyChanged:(v:boolean)=>void}) {
   const stored=data.record,initial={text:stored?.text||data.generated?.text||"",url:stored?.url??"",manual:stored?.manual??false,templateVersion:stored?.templateVersion||data.generated?.templateVersion||""};
   const [draft,setDraft]=useState(initial),[busy,setBusy]=useState(false),[error,setError]=useState(""),[copyStatus,setCopyStatus]=useState(""),[repost,setRepost]=useState(false),[confirm,setConfirm]=useState<"revoke"|"repost"|null>(null);
-  const request=useRef<{key:string;id:string}|null>(null),textarea=useRef<HTMLTextAreaElement>(null),alive=useRef(true),[saved,setSaved]=useState(false);
+  const request=useRef<{key:string;id:string}|null>(null),saving=useRef(false),textarea=useRef<HTMLTextAreaElement>(null),alive=useRef(true),[saved,setSaved]=useState(false);
   const dirty=!saved&&(JSON.stringify(draft)!==JSON.stringify(initial)||repost||!!stored&&!stored.channelId&&!!channelId);
   useEffect(()=>{changed(dirty);return()=>changed(false);},[dirty,changed]);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
@@ -65,12 +65,12 @@ function MessageForm({data,channels,channelId,onChannel,changed,onSave,onClose,b
     }
   }
   async function save(revoke=false){
-    if(busy||readonly||!data.detail||!data.sourceHash||!channelId||!draft.text.trim()||linkError)return;
+    if(saving.current||readonly||!data.detail||!data.sourceHash||!channelId||!draft.text.trim()||linkError)return;
     if(stored?.confirmed&&!confirmed&&!repost&&!revoke){setConfirm("revoke");return;}
     const payload:Omit<SaveInput,"requestId">={announcementId:data.detail.summary.id,channelId,...(stored?{recordId:stored.id}:{}),...draft,url:draft.manual?"":draft.url.trim(),sourceHash:data.sourceHash,version:stored?.version??0,repost,revoke};
     const key=JSON.stringify(payload);if(request.current?.key!==key)request.current={key,id:crypto.randomUUID()};
-    setBusy(true);busyChanged(true);setError("");
-    try{const result=await saveDistribution({...payload,requestId:request.current.id});if(!alive.current)return;if(result.status==="ok"){changed(false);setSaved(true);onSave();}else setError(FAILURE[result.status]);}catch{if(alive.current)setError(FAILURE.unavailable);}finally{if(alive.current){setBusy(false);busyChanged(false);}}
+    saving.current=true;setBusy(true);busyChanged(true);setError("");
+    try{const result=await saveDistribution({...payload,requestId:request.current.id});if(!alive.current)return;if(result.status==="ok"){changed(false);setSaved(true);onSave();}else setError(FAILURE[result.status]);}catch{if(alive.current)setError(FAILURE.unavailable);}finally{saving.current=false;if(alive.current){setBusy(false);busyChanged(false);}}
   }
   return <>
     <FieldGroup>

@@ -24,6 +24,8 @@ Il riepilogo usa lo stesso rendering e le stesse proiezioni pubbliche del Web, c
 
 Zustand conserva i campi in `sessionStorage`, con versione e chiave per UUID Auth dell’Admin verificato. Navigazione e ricarica nella stessa scheda ripristinano percorso, campi e tab. I file restano in memoria: dopo una ricarica occorre selezionarli nuovamente o rimuoverli. Se lo storage non è disponibile resta lo stato in memoria e appare un avviso.
 
+Ogni bozza è associata alla modalità, all’autore o al tipo di profilo anonimo e al sottotipo della Squadra quando presente. Le bozze storiche con i soli campi originali vengono interpretate nella forma canonica all’apertura. Le chiavi di sessione e l’identificativo dell’invio restano compatibili. Il tab **Contatti e media** richiede la nuova scelta del file o la rimozione dei metadati ripristinati prima di inviare. [Mappa Web e Admin](../../v2.0/blocks/B21.md)
+
 I collegamenti della dashboard chiedono conferma prima di lasciare una compilazione modificata. Il logout elimina la bozza e le preferenze. **Svuota bozza / Nuovo annuncio** richiede conferma e conserva regione del canale e preferenza **Approva direttamente l’annuncio**, per gli inserimenti consecutivi nella stessa scheda. Le preferenze sono separate per Admin e non usano localStorage. Il form ignora il submit implicito: soltanto l’attivazione esplicita del pulsante finale avvia la creazione, con un blocco sincrono delle attivazioni ripetute. Il successo conserva campi e ricevuta e blocca un secondo invio della stessa compilazione. **Verifica invio** recupera la ricevuta dopo una risposta incerta. I retry identici restituiscono il risultato già salvato; cambiare payload o scelta di approvazione con lo stesso identificativo dà conflitto.
 
 Ogni azione e RPC verifica l’Admin. La creazione SQL è transazionale: profilo anonimo, dettagli, località, contatti, riferimenti ai media, provenienza e audit vengono salvati insieme. Per più regioni viene creato un annuncio per regione, con gruppo comune. La ricerca sponsor non ha regioni. La checkbox **Approva direttamente l’annuncio** è inizialmente disattivata: normalmente gli annunci entrano in revisione. Se attiva, tutti i membri regionali vengono approvati nella stessa transazione tramite i controlli di moderazione esistenti; un errore annulla l’intera creazione nel database. Le notifiche seguono la normale approvazione. L’Admin non diventa proprietario: `creato_da` è l’autore effettivo oppure nullo; l’operatore è registrato nell’audit privato.
@@ -52,6 +54,8 @@ descritte in [Distribuzione](distribuzione.md).
 
 I template si aggiornano in `apps/admin/src/features/annunci/whatsapp/templates.ts`: ogni definizione contiene `heading`, righe con `emoji`, `label` e chiavi dei dati pubblici, e `tags`. Aumentare `WHATSAPP_TEMPLATE_VERSION` quando cambia la struttura. Arbitro, Servizi e Creators sono marcati `temporary`; esiste un fallback per le tipologie senza formato assegnato. I dati assenti vengono omessi, mai inventati. L’Admin può rigenerare un messaggio già preparato dal template corrente, confermando la sostituzione delle correzioni. Nessun accesso aggiuntivo al bucket immagini.
 
+Nella candidate 2.0 il server accetta nuovi upload fino a 40 milioni di pixel e conserva orientamento, metadati e hash dei byte originali. [Verifiche B10](../../v2.0/blocks/B10.md)
+
 Le immagini PNG/JPEG/WebP fino a 5 MB sono controllate sul server e caricate in `immagini_annunci` come `UUID-Admin/UUID-invio/SHA256.estensione`. Nessun nuovo accesso browser al bucket. L’upload precede la transazione: un oggetto senza riferimenti può restare per il retry dopo un errore. Le risposte incerte non attivano cancellazioni automatiche, evitando di rimuovere immagini usate da invii concorrenti. Una pulizia successiva deve verificare prima i riferimenti.
 
 ## SQL e distribuzione
@@ -63,3 +67,5 @@ Le immagini PNG/JPEG/WebP fino a 5 MB sono controllate sul server e caricate in 
 5. Installare le dipendenze dalla root e distribuire includendo il workspace `packages/announcements`. La Web conserva le API precedenti dei moduli condivisi.
 
 L’agente non applica questa migrazione a progetti remoti. I test usano fixture locali, trasporti simulati e PostgreSQL PGlite in memoria, senza credenziali remote. Le conferme precedenti dell’utente sui controlli live restano distinte da queste verifiche. Cestino, retention/Cron e prova completa di ripristino rimangono operazioni manuali separate.
+
+Per la 2.0, creazione manuale, approvazione diretta e importazione applicano lo stesso catalogo Staff alle nuove pubblicazioni. La ricevuta Admin resta legata all’operatore, al submission ID e al contenuto originale. [Migrazione e verifica B12](../../v2.0/blocks/B12.md)

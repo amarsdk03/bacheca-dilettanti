@@ -99,7 +99,7 @@ function DetailOverviewSkeleton({kind}: {kind: "annuncio" | "profilo"}) {
 }
 
 export function DetailPageSkeleton({kind}: {kind: "annuncio" | "profilo"}) {
-	return <><NavbarSkeleton /><div className="min-h-screen bg-muted/20"><main className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-7 sm:px-6 sm:py-10 lg:px-8">
+	return <><NavbarSkeleton /><div className="min-h-screen bg-muted/20"><div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-7 sm:px-6 sm:py-10 lg:px-8">
 		<LoadingRegion label={`Caricamento dettaglio ${kind} in corso`} className="flex min-w-0 flex-col gap-6">
 			<Block className="h-9 w-32" />
 			<DetailHeroSkeleton kind={kind} />
@@ -107,7 +107,7 @@ export function DetailPageSkeleton({kind}: {kind: "annuncio" | "profilo"}) {
 			<div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]"><DetailOverviewSkeleton kind={kind} /></div>
 			<div className="mx-auto mt-2 w-full max-w-md space-y-3"><Block className="mx-auto h-3 w-24" /><Block className="h-24 w-full rounded-xl" /></div>
 		</LoadingRegion>
-	</main></div></>;
+	</div></div></>;
 }
 
 export function DashboardPageSkeleton() {

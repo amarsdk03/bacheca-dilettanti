@@ -1,3 +1,4 @@
+import { publicColumns } from "./database-catalog.mjs";
 import {readFileSync} from "node:fs";
 import {createAuditReadsFixture} from "./admin-audit-reads-fixture.mjs";
 const read = name => readFileSync(new URL(`../../supabase/migrations/${name}.sql`, import.meta.url), "utf8");
@@ -9,17 +10,10 @@ function fn(source, name) {
 export async function createCreationFixture() {
   const h = await createAuditReadsFixture(); const {db} = h;
   try {
-    // Complete the synthetic schema from the shared database types. Behaviors
-    // below use the actual SQL functions; no remote services or credentials.
-    const schema = readFileSync(new URL("../../packages/database/src/index.ts", import.meta.url), "utf8");
-    // Skip compact one-line Row declarations; otherwise their match consumes
-    // the following table and silently drops its schema from this fixture.
-    const tables = new Map([...schema.matchAll(/^      (\w+): \{\s*Row: \{\r?\n([\s\S]*?)^        \}/gm)].map(m => [m[1],m[2]]));
-    for (const [table, body] of tables) {
+    for (const [table, columns] of publicColumns) {
       if (!/^profilo(?:_|$)/.test(table) || ["profilo_follow", "profilo_professionista_studente"].includes(table)) continue;
       const exists = (await db.query("select to_regclass($1) as tab",["public."+table])).rows[0].tab; if (!exists) continue;
-      for (const [,column,type] of body.matchAll(/^\s+(\w+): ([^\r\n]+)/gm)) {
-        const sqlType = type.includes("Json") ? "jsonb" : type.includes("string[]") ? "text[]" : type.includes("string") ? "text" : type.includes("number") ? "numeric" : "boolean";
+      for (const { name: column, type: sqlType } of columns) {
         if ((await db.query("select 1 from information_schema.columns where table_schema='public' and table_name=$1 and column_name=$2",[table,column])).rows.length) continue;
         await db.exec(`alter table public.${table} add column ${column} ${sqlType}`);
       }

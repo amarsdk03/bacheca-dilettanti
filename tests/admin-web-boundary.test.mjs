@@ -40,6 +40,7 @@ function loadViewer(kind, lookupError = null, {
   });
   const exports = {};
   const dependencies = {
+    "@/server/diagnostics": {logFailure() {}},
     "@/features/profilo/profile-image": { scopedProfileImageUrl: (_id, _scope, url) => url },
     "server-only": {}, react: { cache: (fn) => fn },
     "next/navigation": { redirect: (url) => { throw new Error(`redirect:${url}`); } },

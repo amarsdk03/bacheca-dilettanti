@@ -8,6 +8,7 @@ import {parseDetailResponse} from "../../annunci/server/detail-response";
 import {generateWhatsAppMessage} from "../../annunci/whatsapp/templates";
 import {
 	type Channel,
+	type DistributionDetail,
 	type Page,
 	parseChannel,
 	parseChannelInput,
@@ -21,14 +22,12 @@ import {
 	type QueueItem,
 	type Result
 } from "../contracts";
-import type {AnnouncementDetail} from "../../annunci/contracts";
 
 function publicPublication(value: unknown) {
  const record = parsePublication(value);
  return {...record, text: publicContactText(record.text), title: publicContactText(record.title), url: publicContactUrl(record.url)};
 }
 
-export type DistributionDetail = {detail:AnnouncementDetail|null; sourceHash:string|null; record:Publication|null; sourceHere:boolean; generated:ReturnType<typeof generateWhatsAppMessage>|null; history:{version:number;createdAt:string;text:string;url:string|null;confirmed:boolean;manual:boolean}[]};
 type Client=ClaimsClient&{rpc(name:"admin_distribution_read_v1"|"admin_distribution_write_v1",args:Record<string,Json>):PromiseLike<{data:unknown;error:unknown}>};
 export function createDistributionService(deps:{client():Promise<Client>; failure?(action:"distribution.save"|"distribution.channel_save",id:string|null,code:string,correlationId:string):Promise<unknown>; log?(correlationId:string):void}) {
   async function call<T>(write:boolean,op:string,input:Record<string,unknown>,parse:(v:unknown)=>T):Promise<Result<T>> {

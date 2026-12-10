@@ -4,12 +4,16 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./forms/announcement-details": "./src/ui/publication/features/pubblica-annuncio/components/AnnouncementDetailsForm.tsx",
+    "./forms/disabled-fieldset": "./src/ui/publication/components/ui/disabled-fieldset.tsx",
+    "./forms/profile-details": "./src/ui/publication/features/profilo/ProfileDetailsForm.tsx",
     "./ui/*": "./src/ui/*.tsx",
     "./*": "./src/*.ts",
     "./publication/*": "./src/ui/publication/*.tsx",
     "./publication-lib/*": "./src/ui/publication/*.ts"
   },
   "dependencies": {
+    "sharp": "0.35.4",
     "@bacheca/database": "0.1.0",
     "lucide-react": "^1.70.0",
     "@base-ui/react": "^1.6.0",
@@ -18,7 +22,10 @@
     "tailwind-merge": "^3.6.0",
     "@icons-pack/react-simple-icons": "^13.11.1",
     "country-flag-icons": "^1.6.20",
-    "@supabase/supabase-js": "^2.110.8"
+    "@supabase/supabase-js": "^2.110.8",
+    "@bacheca/backend": "0.1.0",
+    "@bacheca/domain": "0.1.0",
+    "@bacheca/ui": "0.1.0"
   },
   "peerDependencies": {
     "react": "^19.0.0"

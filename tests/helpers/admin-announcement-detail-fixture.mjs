@@ -1,23 +1,11 @@
 import assert from "node:assert/strict";
+import { publicColumns } from "./database-catalog.mjs";
 import { readFileSync } from "node:fs";
 import { createAnnouncementFixture, listClaims } from "./admin-announcements-fixture.mjs";
 
 export const detailMigration = readFileSync(new URL("../../supabase/migrations/20261024145954_admin_announcement_detail.sql", import.meta.url), "utf8");
-// Synthetic types/columns mirror the shared schema, not database constraints or
-// the complete production migration history. Integration remains a release gate.
-const types = readFileSync(new URL("../../packages/database/src/index.ts", import.meta.url), "utf8");
-const rowTypes = new Map([...types.matchAll(/^      (\w+): \{\s*Row: \{([\s\S]*?)^        \}/gm)].map((m) => [m[1], m[2]]));
 const children = ["annuncio_giocatore", "annuncio_squadra_cerca_giocatore", "annuncio_squadra_cerca_staff", "annuncio_squadra_cerca_partita",
   "annuncio_squadra_cerca_sponsor", "annuncio_staff_sportivo", "annuncio_arbitro", "annuncio_torneo_evento", "annuncio_campo_impianto", "annuncio_servizi_consulenze", "annuncio_creator"];
-const sqlType = (type) => {
-  if (type.includes("Json")) return "jsonb";
-  if (type.includes("string[]")) return "text[]";
-  if (type.includes("string")) return "text";
-  if (type.includes("number")) return "numeric";
-  if (type.includes("boolean")) return "boolean";
-  throw new Error("Unknown synthetic type " + type);
-};
-
 export async function createDetailFixture({ apply = true } = {}) {
   const h = await createAnnouncementFixture(); const { db } = h;
   try {
@@ -25,8 +13,8 @@ export async function createDetailFixture({ apply = true } = {}) {
       add column priorita_attiva boolean not null default false, add column priorita_inizio_il timestamptz,
       add column priorita_fine_il timestamptz, add column ultima_modifica_da uuid;`);
     for (const table of children) {
-      const columns = [...rowTypes.get(table).matchAll(/^\s+(\w+): ([^\r\n]+)/gm)]
-        .filter((m) => m[1] !== "uuid_annuncio").map((m) => `${m[1]} ${sqlType(m[2])}`);
+      const columns = publicColumns.get(table).filter(({ name }) => name !== "uuid_annuncio")
+        .map(({ name, type }) => `${name} ${type}`);
       await db.exec(`create table public.${table}(uuid_annuncio uuid primary key references public.annuncio on delete cascade,${columns.join(",")});
         alter table public.${table} enable row level security;`);
     }

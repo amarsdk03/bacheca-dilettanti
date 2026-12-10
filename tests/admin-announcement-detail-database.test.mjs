@@ -53,7 +53,8 @@ test("Admin announcement detail on synthetic PostgreSQL",async(t)=>{
     finally{await db.exec("drop function public.test_detail_proxy(uuid)");}
   });
   for(const type of announcementTypes) await scenario(`projects ${type}, aligns SQL/TS spec and summary with list`,async()=>{
-    const spec=DETAIL_FIELDS[type]; const values=Object.fromEntries(Object.entries(spec).map(([key,kind])=>[key,samples[kind]]));
+    const timeFields = { periodo_dal: "2026-10-01", periodo_al: "2026-10-31", orario_dalle: "09:00", orario_alle: "18:00" };
+    const spec=DETAIL_FIELDS[type]; const values=Object.fromEntries(Object.entries(spec).map(([key,kind])=>[key,timeFields[key] ?? samples[kind]]));
     await seed(type,values);
     const wire=await detail(id); const dto=parseDetailResponse(wire,id); assert.equal(dto.content.type,type); assert.equal(dto.complete,true);
     assert.deepEqual((await db.query("select private.admin_announcement_detail_spec_v1($1) as spec",[type])).rows[0].spec,spec);

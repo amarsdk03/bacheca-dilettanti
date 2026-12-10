@@ -23,7 +23,7 @@ export default function ProfileEcosystemCard({name, sponsors}: {name: string; sp
 				})}
 			</ul> : <>
 				<p className="text-center text-sm font-semibold uppercase tracking-widest text-muted-foreground">Powered by</p>
-				<Image src="/banner-pubblicita/placeholder.png" width={384} height={108} alt="Spazio pubblicitario per sponsor" className="h-auto w-full max-w-md rounded-xl object-contain" />
+				<Image src="/banner-pubblicita/placeholder.png" sizes="(max-width: 480px) calc(100vw - 2rem), 448px" width={384} height={108} alt="Spazio pubblicitario per sponsor" className="h-auto w-full max-w-md rounded-xl object-contain" />
 			</>}
 		</CardContent>
 	</Card>;

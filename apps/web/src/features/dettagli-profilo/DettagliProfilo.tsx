@@ -41,7 +41,7 @@ export default function DettagliProfilo({result, authenticated, isOwner = false,
 		/>
 	) : null;
 	const content = (
-		<main className="relative mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
+		<div className="relative mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
 			<div className="flex items-center justify-between gap-3">
 				<ProfileHistoryBackButton />
 			</div>
@@ -55,7 +55,7 @@ export default function DettagliProfilo({result, authenticated, isOwner = false,
 			<div className="flex justify-center pt-2">
 				<ProfileHistoryBackButton label="Torna indietro" variant="outline" size="lg" />
 			</div>
-		</main>
+		</div>
 	);
 	const page = <div className={cn("min-h-[calc(100vh-4rem)] bg-brand-paper", hasProfile && "public-profile-page")} style={hasProfile ? {"--profile-accent": getProfileAccent(result.profile.type)} as CSSProperties : undefined}>{content}</div>;
 	if (result.status !== "ok") return page;

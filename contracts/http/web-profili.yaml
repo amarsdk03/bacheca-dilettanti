@@ -1,0 +1,123 @@
+webSquadre:
+  get:
+    operationId: webSquadre
+    summary: Squadre
+    description: Proiezione pubblica. Fino a 10 risultati per nome.
+    x-consumer: TeamProfileComboboxField e TeamProfileLinks
+    security: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: no-store
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: ./schemas.yaml#/PublicTeam
+                  maxItems: 20
+            example:
+              items: []
+      '500':
+        description: Lookup indisponibile
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: no-store
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: ./schemas.yaml#/PublicTeam
+                  maxItems: 0
+            example:
+              items: []
+    parameters:
+    - in: query
+      name: q
+      required: false
+      description: Nome normalizzato, senza wildcard e controlli, troncato a 100 unità UTF-16. Sotto due unità restituisce
+        una lista vuota.
+      schema:
+        type: string
+    - in: query
+      name: ids
+      required: false
+      description: UUID separati da virgola. Si ignorano ID non validi e duplicati. Fino a 20 UUID validi prevalgono su q
+        e mantengono l'ordine.
+      schema:
+        type: string
+webTornei:
+  get:
+    operationId: webTornei
+    summary: Tornei
+    description: Proiezione pubblica. Fino a 10 risultati per nome.
+    x-consumer: TeamProfileComboboxField
+    security: []
+    responses:
+      '200':
+        description: Risposta JSON
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: no-store
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: ./schemas.yaml#/PublicTeam
+                  maxItems: 10
+            example:
+              items: []
+      '503':
+        description: Lookup indisponibile
+        headers:
+          Cache-Control:
+            required: true
+            schema:
+              const: no-store
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: ./schemas.yaml#/PublicTeam
+                  maxItems: 0
+            example:
+              items: []
+    parameters:
+    - in: query
+      name: q
+      required: false
+      description: Nome normalizzato, senza wildcard e controlli, troncato a 100 unità UTF-16. Sotto due unità restituisce
+        una lista vuota.
+      schema:
+        type: string

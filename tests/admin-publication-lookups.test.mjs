@@ -15,7 +15,7 @@ for (const kind of ["squadre", "tornei"]) {
       "@/lib/supabase/server":{createClient:async()=>client},
       "@/lib/supabase/public-profile-lookup":{createPublicProfileLookupClient:()=>{calls.push(["lookup-client"]);return lookupClient;}},
       "@/features/auth/server/context":{verifyAdminContext:async()=>{calls.push(["guard"]);return {status};}},
-      "@bacheca/announcements/features/profilo/server/public-team-profiles":{searchPublicTeamProfiles:lookup,searchPublicTournamentProfiles:lookup},
+      "@bacheca/backend/public-team-profiles":{searchPublicTeamProfiles:lookup,searchPublicTournamentProfiles:lookup},
     }});
     return {GET:load("apps/admin/src/app/api/profili/"+kind+"/route.ts").GET,calls};
   }
