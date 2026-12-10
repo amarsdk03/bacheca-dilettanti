@@ -1,0 +1,106 @@
+{
+  "version": "2.0.0",
+  "pushDate": null,
+  "releaseDate": null,
+  "source": "versions/unreleased",
+  "changes": [
+    {
+      "id": "web-annunci-immagine-originale",
+      "category": "Annunci",
+      "type": "modifica",
+      "scope": "backend",
+      "text": "Le immagini caricate negli annunci conservano il file originale, compresi gli eventuali dati EXIF di orientamento e posizione."
+    },
+    {
+      "id": "web-assistenza-checkout-legacy",
+      "category": "Pagamenti",
+      "type": "correzione",
+      "scope": "frontend",
+      "text": "Il messaggio di indisponibilità del checkout prioritario indirizza all’assistenza."
+    },
+    {
+      "id": "web-autore-dati-strutturati",
+      "category": "Indicizzazione",
+      "type": "correzione",
+      "scope": "backend",
+      "text": "I dati strutturati degli annunci indicano il tipo e l’URL del profilo pubblico per gli autori identificabili."
+    },
+    {
+      "id": "web-codice-email-reinvio",
+      "category": "Account",
+      "type": "modifica",
+      "scope": "entrambi",
+      "text": "Per ciascun flusso di registrazione o pubblicazione puoi richiedere fino a cinque invii per indirizzo in 24 ore, a distanza di almeno 60 secondi."
+    },
+    {
+      "id": "web-errori-form-accessibili",
+      "category": "Accessibilità",
+      "type": "miglioramento",
+      "scope": "frontend",
+      "text": "I campi di accesso e registrazione identificano i relativi errori di validazione."
+    },
+    {
+      "id": "web-foto-profilo-formato",
+      "category": "Profili",
+      "type": "miglioramento",
+      "scope": "backend",
+      "text": "Le foto profilo vengono orientate e ritagliate a 1024 × 1024 pixel in formato WebP."
+    },
+    {
+      "id": "web-logo-sponsor-rimosso",
+      "category": "Profili",
+      "type": "miglioramento",
+      "scope": "backend",
+      "text": "Quando rimuovi un logo dall’elenco sponsor della squadra, il suo vecchio collegamento smette di mostrarlo."
+    },
+    {
+      "id": "web-media-limiti",
+      "category": "Immagini",
+      "type": "modifica",
+      "scope": "entrambi",
+      "text": "Per foto profilo, immagini degli annunci e loghi sponsor puoi caricare file JPEG, PNG o WebP fino a 5 MiB e 40 milioni di pixel."
+    },
+    {
+      "id": "web-movimento-ridotto-home",
+      "category": "Accessibilità",
+      "type": "correzione",
+      "scope": "frontend",
+      "text": "La home presenta il titolo e gli indicatori decorativi senza animazione quando è attiva la preferenza di movimento ridotto."
+    },
+    {
+      "id": "web-riprova-errore-pagina",
+      "category": "Piattaforma",
+      "type": "miglioramento",
+      "scope": "frontend",
+      "text": "Una pagina temporaneamente indisponibile offre un comando per riprovare il caricamento."
+    },
+    {
+      "id": "web-salto-navigazione",
+      "category": "Accessibilità",
+      "type": "miglioramento",
+      "scope": "frontend",
+      "text": "Un collegamento da tastiera permette di raggiungere il contenuto della pagina dopo la navigazione."
+    },
+    {
+      "id": "web-sitemap-risposta-incompleta",
+      "category": "Indicizzazione",
+      "type": "correzione",
+      "scope": "backend",
+      "text": "La sitemap segnala l’indisponibilità dei dati quando una lettura fallisce e conserva gli URL con date facoltative mancanti."
+    },
+    {
+      "id": "web-staff-catalogo",
+      "category": "Annunci",
+      "type": "miglioramento",
+      "scope": "backend",
+      "text": "La pubblicazione dei nuovi annunci Staff verifica che categorie e disponibilità appartengano al catalogo previsto."
+    },
+    {
+      "id": "web-verifica-email-profilo",
+      "category": "Account",
+      "type": "modifica",
+      "scope": "entrambi",
+      "text": "Nella registrazione confermi l’indirizzo email con un codice prima di compilare il profilo."
+    }
+  ]
+}
